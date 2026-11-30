@@ -1,0 +1,240 @@
+@page "/paycheck-plan"
+@rendermode InteractiveServer
+@using MoneyWeb.Blazor.Services
+@using MoneyWeb.Data.Models
+@using MoneyWeb.Data.Services
+@attribute [Authorize]
+@inject CurrentUserService CurrentUserService
+@inject IPaycheckPlanService PlanSvc
+@inject NavigationManager Nav
+@inject SqidsEncoder<int> Sqids
+
+<PageTitle>Paycheck Plan – MoneyWeb</PageTitle>
+
+<h2 class="mb-1">Paycheck Plan
+    <PageInfoPopover Title="Paycheck Plan" Content="Every paycheck carries its fair share of every bill and debt, in proportion to its size, so no single paycheck has to cover a big payment like the mortgage. Bills that take partial payments are paid a share now; the rest have a share set aside and are paid in full on their due date. What's left is yours to spend." />
+</h2>
+<p class="text-muted">What to do with each paycheck: pay, set aside, and what's left to spend.</p>
+
+@if (_plan is null)
+{
+    <p>Loading&hellip;</p>
+}
+else if (_plan.PlannedMonthlyIncome <= 0)
+{
+    <div class="alert alert-info">
+        Add your paychecks on the <a href="/income">Income</a> page to see how each one covers your bills and debts.
+    </div>
+}
+else
+{
+    var p = _plan;
+
+    @if (p.MonthlyShortfall > 0)
+    {
+        <div class="alert alert-danger">
+            <div class="fw-semibold">⚠ Bills and debts are @p.MonthlyShortfall.ToString("C") a month more than your planned income.</div>
+            <div class="small mt-1">
+                Planned income @p.PlannedMonthlyIncome.ToString("C") vs. @p.MonthlyObligations.ToString("C") of bills, debt payments and savings.
+                Every paycheck below comes up short until this changes. Look first at the largest items in
+                <a href="#obligations">Monthly bills &amp; debts</a>: a bill to cut or lower, a debt payment above its minimum, or a sinking fund
+                to pause. If a due date lands at a tight time, ask the company to move it to just after a payday.
+            </div>
+        </div>
+    }
+
+    @* ── Summary ── *@
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="text-muted small">Planned monthly income</div>
+                <div class="fs-4 fw-bold">@p.PlannedMonthlyIncome.ToString("C")</div>
+                <div class="small text-muted">Regular paychecks only</div>
+            </div></div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="text-muted small">Bills, debts &amp; savings</div>
+                <div class="fs-4 fw-bold">@p.MonthlyObligations.ToString("C")</div>
+                <div class="small text-muted">@p.Obligations.Count items, per month</div>
+            </div></div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="text-muted small">Left each month</div>
+                <div class="fs-4 fw-bold @(p.MonthlyLeftOver < 0 ? "text-danger" : "text-success")">@p.MonthlyLeftOver.ToString("C")</div>
+                <div class="small text-muted">For gas, groceries and the rest</div>
+            </div></div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="text-muted small">Safe to spend now</div>
+                @if (p.SafeToSpendNow is { } safe)
+                {
+                    <div class="fs-4 fw-bold @(safe < 0 ? "text-danger" : "")">@safe.ToString("C")</div>
+                    <div class="small text-muted">Without going below $0 through @p.SafeToSpendThrough!.Value.ToString("MMM d"), with everything in cash flow paid</div>
+                }
+                else
+                {
+                    <div class="fs-4 fw-bold">—</div>
+                    <div class="small text-muted">Add a checking account to see this</div>
+                }
+            </div></div>
+        </div>
+    </div>
+
+    @* ── Paychecks ── *@
+    <h5 class="mb-2">Upcoming paychecks</h5>
+    @if (p.Paychecks.Count == 0)
+    {
+        <p class="text-muted small fst-italic">No paychecks in the next two months. Check the next pay dates on the <a href="/income">Income</a> page.</p>
+    }
+    <div class="row g-3 mb-4">
+        @foreach (var a in p.Paychecks)
+        {
+            var pay = a.Paycheck;
+            var late = pay.Date < p.Today;
+            <div class="col-lg-6">
+                <div class="card h-100 @(pay.IsExtra ? "border-success" : a.SafeToSpend < 0 ? "border-danger" : "")">
+                    <div class="card-header d-flex justify-content-between align-items-baseline">
+                        <span>
+                            <span class="fw-semibold">@pay.Date.ToString("ddd, MMM d")</span>
+                            <span class="text-muted small">· @pay.IncomeName</span>
+                            @if (late) { <span class="badge bg-warning text-dark ms-1" title="This pay date has passed but hasn't been cleared on the Transactions page">Not received yet</span> }
+                        </span>
+                        <span class="fw-semibold">@pay.Amount.ToString("C")</span>
+                    </div>
+                    <div class="card-body">
+                        @if (pay.IsExtra)
+                        {
+                            <div class="text-success fw-semibold mb-1">🎉 Extra paycheck</div>
+                            <p class="small mb-2">
+                                The plan doesn't count on this one, so none of it is needed for bills.
+                                @if (p.ExtraPrincipalTarget is { } target)
+                                {
+                                    <span>
+                                        Put some or all of it toward <a href="/debts/@Sqids.Encode(target.Id)">@target.Name</a> as extra principal
+                                        (@((target.EffectiveInterestRate(p.Today) * 100m).ToString("0.##"))%, the highest rate that takes principal-only payments),
+                                        or keep it as a buffer if you don't have one yet.
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span>Keep it as a buffer, or put it toward savings.</span>
+                                }
+                            </p>
+                        }
+                        else
+                        {
+                            <div class="small text-muted mb-2">Covers @((a.ShareOfMonth * 100m).ToString("0.#"))% of the month's bills and debts.</div>
+                            @foreach (var group in a.Lines.GroupBy(l => l.Obligation.Action))
+                            {
+                                <div class="fw-semibold small mt-2">
+                                    @(group.Key == PlanAction.PayNow ? "Pay now" : "Set aside for the due date")
+                                    <span class="text-muted fw-normal">— @group.Sum(l => l.Amount).ToString("C")</span>
+                                </div>
+                                <table class="table table-sm small mb-1">
+                                    <tbody>
+                                        @foreach (var line in group)
+                                        {
+                                            var o = line.Obligation;
+                                            <tr>
+                                                <td>
+                                                    @if (Href(o) is { } href) { <a href="@href">@o.Name</a> } else { @o.Name }
+                                                    <span class="text-muted">@KindLabel(o.Kind)</span>
+                                                </td>
+                                                <td class="text-muted text-nowrap">@(o.NextDue is { } due ? $"due {due:MMM d}" : "")</td>
+                                                <td class="text-end text-nowrap">@line.Amount.ToString("C")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                            <div class="d-flex justify-content-between border-top pt-2 mt-2 fw-semibold @(a.SafeToSpend < 0 ? "text-danger" : "text-success")">
+                                <span>@(a.SafeToSpend < 0 ? "Short by" : "Safe to spend")</span>
+                                <span>@Math.Abs(a.SafeToSpend).ToString("C")</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @* ── Tips ── *@
+    @if (p.HasMortgage || p.Paychecks.Any(a => a.Paycheck.IsExtra))
+    {
+        <div class="card mb-4"><div class="card-body small">
+            <h6>Tips</h6>
+            <ul class="mb-0">
+                @if (p.Paychecks.Any(a => a.Paycheck.IsExtra))
+                {
+                    <li>Paid every two weeks? Two months a year have a third paycheck. Planning on two keeps every month covered, and the extra ones can go straight to debt.</li>
+                }
+                @if (p.HasMortgage)
+                {
+                    <li>
+                        Mortgage: paying half every two weeks adds up to 13 full payments a year and can take years off the loan, but only if the
+                        lender applies partial payments right away (set it to "Can pay in parts, early" on the Debts page). Skip paid third-party
+                        "bi-weekly programs"; one extra principal payment a year does the same for free.
+                    </li>
+                }
+            </ul>
+        </div></div>
+    }
+
+    @* ── Obligations ── *@
+    <h5 class="mb-2" id="obligations">Monthly bills &amp; debts</h5>
+    <div class="table-responsive mb-4">
+        <table class="table table-sm table-hover align-middle small">
+            <thead class="table-light">
+                <tr><th>Item</th><th>Type</th><th>How it's covered</th><th class="text-center">Next due</th><th class="text-end">Per month</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var o in p.Obligations)
+                {
+                    <tr>
+                        <td>@if (Href(o) is { } href) { <a href="@href">@o.Name</a> } else { @o.Name }</td>
+                        <td>@KindLabel(o.Kind).Trim('(', ')')</td>
+                        <td>@(o.Action == PlanAction.PayNow ? "A share paid each paycheck" : "A share set aside, paid in full when due")</td>
+                        <td class="text-center text-nowrap">@(o.NextDue?.ToString("MMM d") ?? "—")</td>
+                        <td class="text-end">@o.Monthly.ToString("C")</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr class="fw-semibold"><td colspan="4">Total</td><td class="text-end">@p.MonthlyObligations.ToString("C")</td></tr>
+            </tfoot>
+        </table>
+    </div>
+    <p class="text-muted small">
+        Set-asides are a plan: the money stays in your account until the bill is paid. Moving it to a separate bills account each payday
+        makes it harder to spend by accident.
+    </p>
+}
+
+@code {
+    private PaycheckPlan? _plan;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await CurrentUserService.GetCurrentUserAsync();
+        if (user?.IsApproved != true) { Nav.NavigateTo("/"); return; }
+        _plan = await PlanSvc.GetAsync(user.Id, DateOnly.FromDateTime(DateTime.Today));
+    }
+
+    private string? Href(Obligation o) => o.Kind switch
+    {
+        ObligationKind.Debt        => $"/debts/{Sqids.Encode(o.SourceId)}",
+        ObligationKind.SinkingFund => "/sinking-funds",
+        _                          => "/bills"
+    };
+
+    private static string KindLabel(ObligationKind k) => k switch
+    {
+        ObligationKind.Debt        => "(debt)",
+        ObligationKind.SinkingFund => "(savings)",
+        ObligationKind.CardPayoff  => "(card payoff)",
+        _                          => "(bill)"
+    };
+}

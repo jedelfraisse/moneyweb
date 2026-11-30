@@ -37,6 +37,7 @@ public static class DataServiceExtensions
         services.AddScoped<ISinkingFundProjectionService, SinkingFundProjectionService>();
         services.AddScoped<IBillCashFlowSyncService, BillCashFlowSyncService>();
         services.AddScoped<IMonthSnapshotService, MonthSnapshotService>();
+        services.AddScoped<IPaycheckPlanService, PaycheckPlanService>();
         services.AddScoped<IBillPaymentService, BillPaymentService>();
         services.AddScoped<ICatchUpService, CatchUpService>();
 
