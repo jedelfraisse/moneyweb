@@ -8,6 +8,7 @@
 @inject CurrentUserService CurrentUserService
 @inject IBillRepository BillRepo
 @inject IBankAccountRepository AccountRepo
+@inject IDebtRepository DebtRepo
 @inject ICashFlowRepository CashFlowRepo
 @inject IBillCashFlowSyncService SyncSvc
 @inject IBillPaymentService BillPaymentSvc
@@ -26,7 +27,7 @@
                     @onclick='() => _billSort = "name"'>🔤 Name</button>
         </div>
         <button class="btn btn-outline-secondary" disabled="@_checkingCashFlow" @onclick="CheckCashFlowAsync"
-                title="Make sure each bill's upcoming payments are in its bank account — adds missing entries and removes outdated ones. Past-due, submitted and hand-edited entries are left alone.">
+                title="Make sure each bill's upcoming payments are in its bank account — adds missing entries and removes outdated ones. Past-due, submitted and hand-edited entries are left alone. Bills charged to a card have no entries of their own.">
             @if (_checkingCashFlow) { <span class="spinner-border spinner-border-sm me-1"></span> }
             🔄 Check Cash Flow
         </button>
@@ -162,7 +163,7 @@ else
                     <tr>
                         <th></th><th>Name</th><th>Category</th><th>Frequency</th>
                         <th class="text-end">Est. Amount</th><th class="text-center">Next Due</th>
-                        <th>Bank Account</th><th></th>
+                        <th>Payment Account</th><th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -185,15 +186,15 @@ else
                             <td>@FrequencyLabel(bill.Frequency)</td>
                             <td class="text-end">@bill.Amount.ToString("C")</td>
                             <td class="text-center @(dueSoon ? "fw-semibold text-danger" : "")">@nextDue.ToString("MMM d, yyyy")</td>
-                            <td class="text-muted small">@(bill.BankAccountName ?? "—")</td>
+                            <td class="text-muted small">@PaymentAccountLabel(bill)</td>
                             <td class="text-end text-nowrap">
                                 <button class="btn btn-sm btn-outline-success me-1" @onclick="() => OpenEnterActual(bill)"
                                         title="Add a payment for this bill">
                                     ➕ Add Bill
                                 </button>
-                                @if (bill.BankAccountId.HasValue)
+                                @if (PaymentAccountHref(bill) is { } viewHref)
                                 {
-                                    <a class="btn btn-sm btn-link p-0 me-1 text-muted" href="/transactions/@Sqids.Encode(bill.BankAccountId!.Value)">View →</a>
+                                    <a class="btn btn-sm btn-link p-0 me-1 text-muted" href="@viewHref">View →</a>
                                 }
                                 <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => OpenEditBill(bill)">Edit</button>
                                 <button class="btn btn-sm btn-outline-danger" @onclick="() => ConfirmDelete(bill)">Delete</button>
@@ -269,7 +270,7 @@ else
                     <tr>
                         <th></th><th>Name</th><th>Category</th><th>Frequency</th>
                         <th class="text-end">Est. Amount</th><th class="text-center">Next Due</th>
-                        <th>Bank Account</th><th></th>
+                        <th>Payment Account</th><th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -292,15 +293,15 @@ else
                             <td>@FrequencyLabel(bill.Frequency)</td>
                             <td class="text-end">@bill.Amount.ToString("C")</td>
                             <td class="text-center @(dueSoon ? "fw-semibold text-danger" : "")">@nextDue.ToString("MMM d, yyyy")</td>
-                            <td class="text-muted small">@(bill.BankAccountName ?? "—")</td>
+                            <td class="text-muted small">@PaymentAccountLabel(bill)</td>
                             <td class="text-end text-nowrap">
                                 <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => OpenEnterActual(bill)"
                                         title="Record the amount actually drafted">
                                     Record Amount
                                 </button>
-                                @if (bill.BankAccountId.HasValue)
+                                @if (PaymentAccountHref(bill) is { } viewHref)
                                 {
-                                    <a class="btn btn-sm btn-link p-0 me-1 text-muted" href="/transactions/@Sqids.Encode(bill.BankAccountId!.Value)">View →</a>
+                                    <a class="btn btn-sm btn-link p-0 me-1 text-muted" href="@viewHref">View →</a>
                                 }
                                 <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => OpenEditBill(bill)">Edit</button>
                                 <button class="btn btn-sm btn-outline-danger" @onclick="() => ConfirmDelete(bill)">Delete</button>
@@ -436,14 +437,34 @@ else
                             </select>
                         </div>
                         <div class="col-md-8">
-                            <label class="form-label">Bank Account <span class="text-muted">(optional)</span></label>
-                            <select class="form-select" @bind="_bankIdStr">
+                            <label class="form-label">Payment Account <span class="text-muted">(optional)</span></label>
+                            <select class="form-select" @bind="_paymentAccountStr">
                                 <option value="">— None —</option>
-                                @foreach (var acct in _bankAccounts)
+                                @if (_bankAccounts.Count > 0)
                                 {
-                                    <option value="@acct.Id">@acct.Name</option>
+                                    <optgroup label="Bank accounts">
+                                        @foreach (var acct in _bankAccounts)
+                                        {
+                                            <option value="@($"{BankPrefix}{acct.Id}")">@acct.Name</option>
+                                        }
+                                    </optgroup>
+                                }
+                                @if (CardChoices().ToList() is { Count: > 0 } cards)
+                                {
+                                    <optgroup label="Credit cards &amp; lines of credit">
+                                        @foreach (var card in cards)
+                                        {
+                                            <option value="@($"{CardPrefix}{card.Id}")">@card.Name</option>
+                                        }
+                                    </optgroup>
                                 }
                             </select>
+                            @if (_paymentAccountStr.StartsWith(CardPrefix))
+                            {
+                                <div class="form-text">
+                                    Charged to the card, so it adds nothing to a bank account's cash flow — the card's own payment covers it.
+                                </div>
+                            }
                         </div>
                         <div class="col-12">
                             <label class="form-label">Notes <span class="text-muted">(optional)</span></label>
@@ -650,6 +671,7 @@ else
 @code {
     private List<Bill> _bills = [];
     private List<BankAccount> _bankAccounts = [];
+    private List<Debt> _debts = [];
     private List<BillOccurrence> _openOccurrences = [];
     // Open occurrences whose cash-flow transaction is gone (cleared/skipped on the Transactions page) — flagged so they can be closed out.
     private HashSet<int> _openMissingCashFlow = [];
@@ -662,7 +684,9 @@ else
     // Bill modal
     private bool _showModal;
     private Bill _editing = new();
-    private string _bankIdStr = string.Empty;
+    private string _paymentAccountStr = string.Empty;   // "bank:{id}", "card:{id}" or empty
+    private const string BankPrefix = "bank:";
+    private const string CardPrefix = "card:";
     private string _annualMonthStr = string.Empty;
     private DateOnly _nextDueDate;   // date picker for DayDue / AnnualMonth
     private string? _modalError;
@@ -691,6 +715,7 @@ else
         if (user is null) return;
         _bills = (await BillRepo.GetAllAsync(user.Id, activeOnly: false)).ToList();
         _bankAccounts = (await AccountRepo.GetAllAsync(user.Id)).ToList();
+        _debts = (await DebtRepo.GetAllAsync(user.Id, activeOnly: false)).ToList();
         await LoadOpenOccurrencesAsync(user.Id);
     }
 
@@ -725,7 +750,7 @@ else
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
         _editing = new Bill { IsActive = true, Frequency = BillFrequency.Monthly, DayDue = today.Day };
-        _bankIdStr = string.Empty;
+        _paymentAccountStr = string.Empty;
         _annualMonthStr = string.Empty;
         _nextDueDate = today;
         _modalError = null;
@@ -739,10 +764,12 @@ else
             Id = bill.Id, UserId = bill.UserId, Name = bill.Name, Amount = bill.Amount,
             Frequency = bill.Frequency, DayDue = bill.DayDue, AnnualMonth = bill.AnnualMonth,
             Category = bill.Category, PaymentMethod = bill.PaymentMethod,
-            BankAccountId = bill.BankAccountId, Notes = bill.Notes, IsActive = bill.IsActive,
+            BankAccountId = bill.BankAccountId, DebtId = bill.DebtId, Notes = bill.Notes, IsActive = bill.IsActive,
             LastOccurrenceDueDate = bill.LastOccurrenceDueDate
         };
-        _bankIdStr = bill.BankAccountId?.ToString() ?? string.Empty;
+        _paymentAccountStr = bill.DebtId is { } did ? $"{CardPrefix}{did}"
+            : bill.BankAccountId is { } bid ? $"{BankPrefix}{bid}"
+            : string.Empty;
         _annualMonthStr = bill.AnnualMonth?.ToString() ?? string.Empty;
         var today = DateOnly.FromDateTime(DateTime.Today);
         var nextDue = bill.UpcomingDueDate(today);
@@ -779,7 +806,9 @@ else
         if (string.IsNullOrWhiteSpace(_editing.Name)) { _modalError = "Name is required."; return; }
         if (_editing.Amount < 0) { _modalError = "Amount must be 0 or greater."; return; }
 
-        _editing.BankAccountId = int.TryParse(_bankIdStr, out var bid) ? bid : null;
+        // A bill is paid from a bank account or charged to a card — never both.
+        _editing.BankAccountId = _paymentAccountStr.StartsWith(BankPrefix) && int.TryParse(_paymentAccountStr[BankPrefix.Length..], out var bid) ? bid : null;
+        _editing.DebtId = _paymentAccountStr.StartsWith(CardPrefix) && int.TryParse(_paymentAccountStr[CardPrefix.Length..], out var did) ? did : null;
 
         // Derive DayDue (and AnnualMonth) from the date picker
         ApplyScheduleFromChosenDate(_editing);
@@ -1128,6 +1157,20 @@ else
     }
 
     // ── Helpers ─────────────────────────────────────────────────────
+
+    /// <summary>Active credit cards and lines of credit, plus whatever card the bill being edited already uses.</summary>
+    private IEnumerable<Debt> CardChoices() => _debts
+        .Where(d => (d.IsActive && d.DebtType is DebtType.CreditCard or DebtType.LineOfCredit) || d.Id == _editing.DebtId)
+        .OrderBy(d => d.Name);
+
+    private static string PaymentAccountLabel(Bill bill) => bill.IsChargedToCard
+        ? $"💳 {bill.DebtName ?? "Card"}"
+        : bill.BankAccountName ?? "—";
+
+    private string? PaymentAccountHref(Bill bill) =>
+        bill.DebtId is { } did ? $"/debts/{Sqids.Encode(did)}"
+        : bill.BankAccountId is { } bid ? $"/transactions/{Sqids.Encode(bid)}"
+        : null;
 
     private static string FrequencyLabel(BillFrequency freq) => freq switch
     {

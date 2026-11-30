@@ -12,6 +12,7 @@ public class Bill
     public BillCategory Category { get; set; }
     public DebtPaymentMethod PaymentMethod { get; set; } = DebtPaymentMethod.Manual;
     public int? BankAccountId { get; set; }
+    public int? DebtId { get; set; }                       // credit card / line of credit it's charged to, instead of a bank account
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
@@ -19,7 +20,14 @@ public class Bill
 
     // Navigational — populated by join queries
     public string? BankAccountName { get; set; }
+    public string? DebtName { get; set; }
     public DateOnly? LastOccurrenceDueDate { get; set; }   // most recent recorded occurrence
+
+    /// <summary>Charged to a credit card / line of credit: no bank cash flow of its own — the card's payment covers it.</summary>
+    public bool IsChargedToCard => DebtId.HasValue;
+
+    /// <summary>Where the bill is paid from, for display.</summary>
+    public string? PaymentAccountName => DebtName ?? BankAccountName;
 
     public DateOnly NextDueDate(DateOnly from)
     {
