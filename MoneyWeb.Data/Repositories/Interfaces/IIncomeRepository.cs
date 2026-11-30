@@ -12,4 +12,7 @@ public interface IIncomeRepository
     Task AdvanceNextPaymentAsync(int id, int userId);
     Task AdvanceNextPaymentFromAsync(int id, int userId, DateOnly occurrenceDate);
     Task<IEnumerable<Income>> GetSharedWithMeAsync(int userId);
+
+    /// <summary>Undo: set NextPaymentDate back to <paramref name="previous"/>, only if it's still <paramref name="expectedCurrent"/>.</summary>
+    Task RestoreNextPaymentAsync(int id, int userId, DateOnly expectedCurrent, DateOnly previous);
 }

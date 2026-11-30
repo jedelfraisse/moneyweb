@@ -256,4 +256,15 @@ public class BillRepository(string connectionString) : IBillRepository
                        OR (c.ReferenceId = o.BillId AND c.TransactionDate = ISNULL(o.PlannedPayDate, o.DueDate))))
             """, new { UserId = userId });
     }
+
+    public async Task RestoreCardPaidThroughAsync(int billId, int userId, DateOnly? expectedCurrent, DateOnly? previous)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync(
+            """
+            UPDATE Bills SET CardPaidThrough = @Previous, UpdatedAt = GETUTCDATE()
+            WHERE Id = @Id AND UserId = @UserId
+              AND (CardPaidThrough = @Expected OR (CardPaidThrough IS NULL AND @Expected IS NULL))
+            """, new { Id = billId, UserId = userId, Expected = expectedCurrent, Previous = previous });
+    }
 }

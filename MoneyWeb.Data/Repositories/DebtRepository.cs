@@ -198,4 +198,23 @@ public class DebtRepository(string connectionString) : IDebtRepository
             "DELETE FROM DebtFees WHERE Id = @Id AND UserId = @UserId",
             new { Id = id, UserId = userId });
     }
+
+    public async Task RestoreLastPaymentAsync(int id, int userId, DateOnly? expectedCurrent, DateOnly? previous)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync(
+            """
+            UPDATE Debts SET LastPaymentDate = @Previous, UpdatedAt = GETUTCDATE()
+            WHERE Id = @Id AND UserId = @UserId
+              AND (LastPaymentDate = @Expected OR (LastPaymentDate IS NULL AND @Expected IS NULL))
+            """, new { Id = id, UserId = userId, Expected = expectedCurrent, Previous = previous });
+    }
+
+    public async Task IncreaseBalanceAsync(int id, int userId, decimal amount)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync(
+            "UPDATE Debts SET Balance = Balance + @Amount, UpdatedAt = GETUTCDATE() WHERE Id = @Id AND UserId = @UserId",
+            new { Id = id, UserId = userId, Amount = amount });
+    }
 }
