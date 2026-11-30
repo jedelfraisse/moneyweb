@@ -18,14 +18,30 @@ public record Paycheck(DateOnly Date, string IncomeName, decimal Amount, bool Is
 
 public record PlanLine(Obligation Obligation, decimal Amount);
 
-public record PaycheckAllocation(Paycheck Paycheck, decimal ShareOfMonth, IReadOnlyList<PlanLine> Lines)
+/// <param name="CashLimit">Most cash flow allows spending from this paycheck: the lowest projected checking/savings
+/// total from its payday until the paycheck after the next one (never below zero). Null when there are no accounts.</param>
+/// <param name="LowPointDate">When that lowest balance happens.</param>
+/// <param name="LowPointBalance">The lowest projected balance itself (can be negative).</param>
+public record PaycheckAllocation(Paycheck Paycheck, decimal ShareOfMonth, IReadOnlyList<PlanLine> Lines,
+    decimal? CashLimit = null, DateOnly? LowPointDate = null, decimal? LowPointBalance = null)
 {
     public decimal PayNowTotal => Lines.Where(l => l.Obligation.Action == PlanAction.PayNow).Sum(l => l.Amount);
     public decimal SetAsideTotal => Lines.Where(l => l.Obligation.Action == PlanAction.SetAside).Sum(l => l.Amount);
 
-    /// <summary>What's left of the paycheck after its share of every bill and debt — for gas, groceries and the rest.</summary>
+    /// <summary>What the plan leaves of the paycheck after its share of every bill and debt — once set-asides have
+    /// built up. For gas, groceries and the rest.</summary>
     public decimal SafeToSpend => Paycheck.Amount - PayNowTotal - SetAsideTotal;
+
+    /// <summary>What can actually be spent from this paycheck now: the plan's amount, capped by what cash flow allows
+    /// (bills coming out before later paychecks may need part or all of it while set-asides are still building up).</summary>
+    public decimal Spendable => CashLimit is { } cash && cash < SafeToSpend ? cash : SafeToSpend;
+
+    /// <summary>How much of the plan's safe-to-spend has to be held back for the bills cash flow shows coming.</summary>
+    public decimal HeldBack => Math.Max(0, SafeToSpend - Spendable);
 }
+
+/// <summary>A pending cash-flow entry on a checking/savings account.</summary>
+public record CashLine(DateOnly Date, string Account, string Description, decimal Amount, TransactionCategory Category);
 
 public class PaycheckPlan
 {
@@ -54,6 +70,15 @@ public class PaycheckPlan
     public decimal? SafeToSpendNow { get; init; }
     public DateOnly? SafeToSpendThrough { get; init; }
     public bool HasMortgage { get; init; }
+
+    /// <summary>Bills, debt payments and other money still to come out of checking/savings, from today through
+    /// <see cref="SafeToSpendThrough"/> (transfers into savings left out). Overdue ones are dated before today.</summary>
+    public IReadOnlyList<CashLine> StillToComeOut { get; init; } = [];
+    public decimal StillToComeOutTotal => -StillToComeOut.Sum(l => l.Amount);
+
+    /// <summary>Entries dated before today that are still pending. If they've already happened, clearing them makes
+    /// "safe to spend" accurate; left in place, they count as still to come.</summary>
+    public IReadOnlyList<CashLine> PendingFromBeforeToday { get; init; } = [];
 }
 
 public interface IPaycheckPlanService
@@ -94,9 +119,21 @@ public class PaycheckPlanService(
         var allocations = Allocate(paychecks, obligations, planned);
 
         var nextPayday = paychecks.Where(p => p.Date >= today).Select(p => (DateOnly?)p.Date).FirstOrDefault();
-        var paydayAfter = paychecks.Where(p => p.Date > (nextPayday ?? today)).Select(p => (DateOnly?)p.Date).FirstOrDefault();
-        var through = (paydayAfter ?? today.AddMonths(1)).AddDays(-1);
-        var (safeNow, hasAccounts) = await SafeToSpendAsync(userId, today, through, excludedIncomeIds);
+        // Today through the day before the paycheck after next: what today's money has to carry.
+        var through = WindowEnd(paychecks, today, today);
+
+        var cash = await LoadCashAsync(userId, today, today.AddDays(HorizonDays), excludedIncomeIds);
+        decimal? safeNow = null;
+        if (cash.HasAccounts)
+        {
+            safeNow = cash.Timeline.Lowest(today, through).Balance;
+            allocations = allocations.Select(a =>
+            {
+                var from = a.Paycheck.Date < today ? today : a.Paycheck.Date;
+                var (date, low) = cash.Timeline.Lowest(from, WindowEnd(paychecks, a.Paycheck.Date, today));
+                return a with { CashLimit = Math.Max(0, low), LowPointDate = date, LowPointBalance = low };
+            }).ToList();
+        }
 
         return new PaycheckPlan
         {
@@ -109,9 +146,13 @@ public class PaycheckPlanService(
                 .OrderByDescending(d => d.EffectiveInterestRate(today)).ThenBy(d => d.Balance)
                 .FirstOrDefault(),
             NextPayday = nextPayday,
-            SafeToSpendNow = hasAccounts ? safeNow : null,
-            SafeToSpendThrough = hasAccounts ? through : null,
-            HasMortgage = debts.Any(d => d.DebtType == DebtType.Mortgage && d.Balance > 0)
+            SafeToSpendNow = safeNow,
+            SafeToSpendThrough = cash.HasAccounts ? through : null,
+            HasMortgage = debts.Any(d => d.DebtType == DebtType.Mortgage && d.Balance > 0),
+            StillToComeOut = cash.Lines
+                .Where(l => l.Amount < 0 && l.Date <= through && l.Category != TransactionCategory.SinkingFundContribution)
+                .OrderBy(l => l.Date).ThenBy(l => l.Description).ToList(),
+            PendingFromBeforeToday = cash.Lines.Where(l => l.Date < today).OrderBy(l => l.Date).ToList()
         };
     }
 
@@ -165,6 +206,16 @@ public class PaycheckPlanService(
         return result;
     }
 
+    /// <summary>The day before the paycheck after the next one following <paramref name="payday"/> — the window a
+    /// paycheck has to carry bills through (about a month out when fewer paychecks are known).</summary>
+    public static DateOnly WindowEnd(IReadOnlyList<Paycheck> paychecks, DateOnly payday, DateOnly today)
+    {
+        var next = paychecks.Where(p => p.Date > payday).Select(p => (DateOnly?)p.Date).FirstOrDefault();
+        var afterNext = next is { } n ? paychecks.Where(p => p.Date > n).Select(p => (DateOnly?)p.Date).FirstOrDefault() : null;
+        var end = (afterNext ?? (payday < today ? today : payday).AddMonths(1)).AddDays(-1);
+        return end < today ? today : end;
+    }
+
     /// <summary>Paychecks the plan counts on per month: weekly 4, bi-weekly 2, semi-monthly 2, monthly 1.</summary>
     public static int PlannedPaychecksPerMonth(IncomeFrequency f) => f switch
     {
@@ -215,28 +266,53 @@ public class PaycheckPlanService(
             return new PaycheckAllocation(p, share, lines);
         }).ToList();
 
-    /// <summary>Lowest running checking/savings total from today through <paramref name="through"/>, with every pending
-    /// cash-flow entry applied on its date (overdue ones today) — except income left out of the plan.</summary>
-    private async Task<(decimal Safe, bool HasAccounts)> SafeToSpendAsync(int userId, DateOnly today, DateOnly through, HashSet<int> excludedIncomeIds)
+    private record CashData(bool HasAccounts, CashTimeline Timeline, List<CashLine> Lines);
+
+    /// <summary>Checking/savings balances and their pending cash flow through <paramref name="to"/> — except income left
+    /// out of the plan, which isn't counted on.</summary>
+    private async Task<CashData> LoadCashAsync(int userId, DateOnly today, DateOnly to, HashSet<int> excludedIncomeIds)
     {
         var accounts = (await accountRepo.GetAllAsync(userId))
             .Where(a => a.AccountType is AccountType.Checking or AccountType.Savings).ToList();
-        if (accounts.Count == 0) return (0, false);
+        if (accounts.Count == 0) return new CashData(false, CashTimeline.Build(0, [], today, today), []);
 
-        var pending = new List<CashFlowTransaction>();
+        var lines = new List<CashLine>();
         foreach (var a in accounts)
-            pending.AddRange((await cfRepo.GetForAccountAsync(a.Id, userId, today.AddYears(-5), through))
-                // Income left out of the plan isn't counted on here either.
-                .Where(t => !(t.Category == TransactionCategory.Income && t.ReferenceId is { } iid && excludedIncomeIds.Contains(iid))));
+            lines.AddRange((await cfRepo.GetForAccountAsync(a.Id, userId, today.AddYears(-5), to))
+                .Where(t => !(t.Category == TransactionCategory.Income && t.ReferenceId is { } iid && excludedIncomeIds.Contains(iid)))
+                .Select(t => new CashLine(t.TransactionDate, a.Name, t.Description, t.Amount, t.Category)));
 
-        var running = accounts.Sum(a => a.CurrentBalance);
-        running += pending.Where(t => t.TransactionDate <= today).Sum(t => t.Amount);
-        var lowest = running;
-        foreach (var day in pending.Where(t => t.TransactionDate > today).GroupBy(t => t.TransactionDate).OrderBy(g => g.Key))
+        return new CashData(true, CashTimeline.Build(accounts.Sum(a => a.CurrentBalance), lines, today, to), lines);
+    }
+}
+
+/// <summary>
+/// Projected end-of-day checking/savings total for each day from today: current balances plus pending cash flow,
+/// with entries dated before today applied today (they're still waiting to happen).
+/// </summary>
+public class CashTimeline
+{
+    private readonly SortedDictionary<DateOnly, decimal> _endOfDay = [];
+
+    public static CashTimeline Build(decimal startingBalance, IEnumerable<CashLine> lines, DateOnly today, DateOnly to)
+    {
+        var timeline = new CashTimeline();
+        var byDay = lines.GroupBy(l => l.Date < today ? today : l.Date).ToDictionary(g => g.Key, g => g.Sum(l => l.Amount));
+        var running = startingBalance;
+        for (var d = today; d <= to; d = d.AddDays(1))
         {
-            running += day.Sum(t => t.Amount);
-            lowest = Math.Min(lowest, running);
+            running += byDay.GetValueOrDefault(d);
+            timeline._endOfDay[d] = running;
         }
-        return (lowest, true);
+        return timeline;
+    }
+
+    /// <summary>The lowest end-of-day balance in [from, to], and the first day it happens.</summary>
+    public (DateOnly Date, decimal Balance) Lowest(DateOnly from, DateOnly to)
+    {
+        var days = _endOfDay.Where(kv => kv.Key >= from && kv.Key <= to).ToList();
+        if (days.Count == 0) return _endOfDay.Count == 0 ? (from, 0) : (_endOfDay.Last().Key, _endOfDay.Last().Value);
+        var low = days.MinBy(kv => kv.Value);
+        return (low.Key, low.Value);
     }
 }

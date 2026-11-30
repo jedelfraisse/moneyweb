@@ -127,8 +127,30 @@ else
                         {
                             <div class="fw-semibold">
                                 @next.Paycheck.Amount.ToString("C") → @((next.PayNowTotal + next.SetAsideTotal).ToString("C")) bills &amp; debts,
-                                <span class="@(next.SafeToSpend < 0 ? "text-danger" : "text-success")">@next.SafeToSpend.ToString("C") @(next.SafeToSpend < 0 ? "short" : "to spend")</span>
+                                @if (next.SafeToSpend < 0)
+                                {
+                                    <span class="text-danger">@Math.Abs(next.SafeToSpend).ToString("C") short</span>
+                                }
+                                else
+                                {
+                                    <span class="@(next.HeldBack > 0 ? "text-warning-emphasis" : "text-success")">@next.Spendable.ToString("C") to spend</span>
+                                }
                             </div>
+                            @if (next.HeldBack > 0)
+                            {
+                                <div class="small text-warning-emphasis">Hold @next.HeldBack.ToString("C") for bills before the paycheck after next</div>
+                            }
+                        }
+                    </div>
+                }
+                @if (pp.SafeToSpendThrough is { } stillThrough)
+                {
+                    <div>
+                        <div class="text-muted small">Still to come out through @stillThrough.ToString("MMM d")</div>
+                        <div class="fw-semibold">@pp.StillToComeOutTotal.ToString("C") <span class="text-muted fw-normal small">· @pp.StillToComeOut.Count items</span></div>
+                        @if (pp.PendingFromBeforeToday.Count > 0)
+                        {
+                            <div class="small text-warning-emphasis">@pp.PendingFromBeforeToday.Count from before today still pending — <a href="/catch-up">catch up</a> if already paid</div>
                         }
                     </div>
                 }

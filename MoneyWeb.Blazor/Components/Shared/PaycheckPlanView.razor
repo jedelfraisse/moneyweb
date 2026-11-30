@@ -72,8 +72,55 @@ else
         </div>
     </div>
 
+    @if (p.PendingFromBeforeToday.Count > 0)
+    {
+        <div class="alert alert-warning small">
+            ⚠ <strong>@p.PendingFromBeforeToday.Count</strong> cash-flow entr@(p.PendingFromBeforeToday.Count == 1 ? "y is" : "ies are") dated
+            before today but still pending (@((-p.PendingFromBeforeToday.Sum(l => l.Amount)).ToString("C")) net). They count as still to come out.
+            If they've already happened, clear them on the account's Transactions page, or use <a href="/catch-up">Catch up</a>,
+            so "safe to spend" is accurate.
+        </div>
+    }
+
+    @* ── Still to come out ── *@
+    @if (p.SafeToSpendThrough is { } stillThrough)
+    {
+        <details class="mb-4" open="@(p.StillToComeOut.Count <= 12)">
+            <summary class="h6 d-inline">
+                Still to come out through @stillThrough.ToString("MMM d") —
+                @p.StillToComeOutTotal.ToString("C") <span class="text-muted fw-normal small">(@p.StillToComeOut.Count items)</span>
+            </summary>
+            @if (p.StillToComeOut.Count == 0)
+            {
+                <p class="text-muted small fst-italic mt-2">Nothing scheduled.</p>
+            }
+            else
+            {
+                <div class="table-responsive mt-2">
+                    <table class="table table-sm small align-middle mb-0">
+                        <tbody>
+                            @foreach (var l in p.StillToComeOut)
+                            {
+                                <tr class="@(l.Date < p.Today ? "table-warning" : "")">
+                                    <td class="text-nowrap">@l.Date.ToString("MMM d")@(l.Date < p.Today ? " (past due)" : "")</td>
+                                    <td>@l.Description</td>
+                                    <td class="text-muted">@l.Account</td>
+                                    <td class="text-end text-nowrap">@((-l.Amount).ToString("C"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </details>
+    }
+
     @* ── Paychecks ── *@
     <h5 class="mb-2">Upcoming paychecks</h5>
+    <p class="text-muted small">
+        "Safe to spend" is the plan's amount, capped by what cash flow allows until the paycheck after next — assuming
+        earlier paychecks' safe-to-spend isn't all spent.
+    </p>
     @if (p.Paychecks.Count == 0)
     {
         <p class="text-muted small fst-italic">No paychecks in the next two months. Check the next pay dates above.</p>
@@ -112,6 +159,13 @@ else
                                     <span>Keep it as a buffer, or put it toward savings.</span>
                                 }
                             </p>
+                            @if (a.HeldBack > 0)
+                            {
+                                <div class="small text-warning-emphasis">
+                                    For now, only @a.Spendable.ToString("C") of it is free: cash flow drops to
+                                    @a.LowPointBalance!.Value.ToString("C") on @a.LowPointDate!.Value.ToString("MMM d").
+                                </div>
+                            }
                         }
                         else
                         {
@@ -139,10 +193,26 @@ else
                                     </tbody>
                                 </table>
                             }
-                            <div class="d-flex justify-content-between border-top pt-2 mt-2 fw-semibold @(a.SafeToSpend < 0 ? "text-danger" : "text-success")">
-                                <span>@(a.SafeToSpend < 0 ? "Short by" : "Safe to spend")</span>
-                                <span>@Math.Abs(a.SafeToSpend).ToString("C")</span>
-                            </div>
+                            @if (a.SafeToSpend < 0)
+                            {
+                                <div class="d-flex justify-content-between border-top pt-2 mt-2 fw-semibold text-danger">
+                                    <span>Short by</span><span>@Math.Abs(a.SafeToSpend).ToString("C")</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="d-flex justify-content-between border-top pt-2 mt-2 fw-semibold @(a.HeldBack > 0 ? "text-warning-emphasis" : "text-success")">
+                                    <span>Safe to spend</span><span>@a.Spendable.ToString("C")</span>
+                                </div>
+                                @if (a.HeldBack > 0)
+                                {
+                                    <div class="small text-warning-emphasis mt-1">
+                                        Hold @a.HeldBack.ToString("C") of the plan's @a.SafeToSpend.ToString("C"): cash flow drops to
+                                        @a.LowPointBalance!.Value.ToString("C") on @a.LowPointDate!.Value.ToString("MMM d") before the paycheck after next.
+                                        Once set-asides build up, this goes back to @a.SafeToSpend.ToString("C").
+                                    </div>
+                                }
+                            }
                         }
                     </div>
                 </div>
