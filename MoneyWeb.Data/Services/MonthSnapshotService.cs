@@ -207,7 +207,11 @@ public class MonthSnapshotService(
     private async Task<List<MonthItem>> BuildBillsAsync(int userId, DateOnly today, DateOnly monthStart, DateOnly monthEnd)
     {
         var items = new List<MonthItem>();
-        var bills = (await billRepo.GetAllAsync(userId, activeOnly: true)).ToList();
+        // Bills charged to a card don't touch checking/savings this month — the card's payment does, and it's counted
+        // with the debts — so they're left out rather than counted twice.
+        var allBills = (await billRepo.GetAllAsync(userId, activeOnly: false)).ToList();
+        var cardBillIds = allBills.Where(b => b.IsChargedToCard).Select(b => b.Id).ToHashSet();
+        var bills = allBills.Where(b => b.IsActive && !b.IsChargedToCard).ToList();
 
         // Look a little past the month edges so a payment recorded a few days early/late still matches its date.
         var occurrences = (await billRepo.GetUpcomingOccurrencesAsync(userId, monthStart.AddDays(-15), monthEnd.AddDays(15))).ToList();
@@ -248,7 +252,8 @@ public class MonthSnapshotService(
 
         // One-offs, payments for bills since deactivated, and any extra occurrences not matched to a schedule date.
         items.AddRange(occurrences
-            .Where(o => !claimed.Contains(o.Id) && o.DueDate >= monthStart && o.DueDate <= monthEnd)
+            .Where(o => !claimed.Contains(o.Id) && o.DueDate >= monthStart && o.DueDate <= monthEnd
+                        && !(o.BillId is { } bid && cardBillIds.Contains(bid)))
             .Select(o => FromOccurrence(o, today)));
 
         return items;

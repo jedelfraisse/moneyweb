@@ -224,10 +224,7 @@ else
                                     </td>
                                     <td class="text-end text-nowrap">
                                         <button class="btn btn-sm btn-outline-info me-1" @onclick="() => OpenSchedule(debt, activeResult)" title="View payment schedule">Schedule</button>
-                                        @if (debt.PaymentMethod == DebtPaymentMethod.Manual && debt.BankAccountId.HasValue)
-                                        {
-                                            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => OpenSchedulePaymentModal(debt)" title="Schedule a pending payment">Pay</button>
-                                        }
+                                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => OpenSchedulePaymentModal(debt)" title="Record a payment — the monthly one, or an extra payment — as pending until it clears">Pay</button>
                                         <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => OpenEditDebt(debt)">Edit</button>
                                         <button class="btn btn-sm btn-outline-danger" @onclick="() => ConfirmDeleteDebt(debt)">Delete</button>
                                     </td>
@@ -359,10 +356,7 @@ else
                         </td>
                         <td class="text-end text-nowrap">
                             <button class="btn btn-sm btn-outline-info me-1" @onclick="() => OpenScheduleUngrouped(debt)" title="View payment schedule">Schedule</button>
-                            @if (debt.PaymentMethod == DebtPaymentMethod.Manual && debt.BankAccountId.HasValue)
-                            {
-                                <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => OpenSchedulePaymentModal(debt)" title="Schedule a pending payment">Pay</button>
-                            }
+                            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => OpenSchedulePaymentModal(debt)" title="Record a payment — the monthly one, or an extra payment — as pending until it clears">Pay</button>
                             <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => OpenEditDebt(debt)">Edit</button>
                             <button class="btn btn-sm btn-outline-danger" @onclick="() => ConfirmDeleteDebt(debt)">Delete</button>
                         </td>
@@ -428,15 +422,16 @@ else
 @{
     var allDebts = _groups.SelectMany(g => g.Debts).Concat(_ungrouped).ToList();
     var debtLookup = allDebts.ToDictionary(d => d.Id);
-    var manualPending = _pendingDebtPayments
-        .Where(t => t.ReferenceId.HasValue && debtLookup.TryGetValue(t.ReferenceId.Value, out var d) && d.PaymentMethod == DebtPaymentMethod.Manual)
+    // Payments the user has recorded (Pay) or submitted — not the generated months still to come.
+    var userPending = _pendingDebtPayments
+        .Where(t => (t.IsManualOverride || t.IsSubmitted) && t.ReferenceId.HasValue && debtLookup.ContainsKey(t.ReferenceId.Value))
         .OrderBy(t => t.TransactionDate)
         .ToList();
 }
-@if (manualPending.Any() || allDebts.Any(d => d.PaymentMethod == DebtPaymentMethod.Manual && d.BankAccountId.HasValue))
+@if (allDebts.Any())
 {
     <h2 class="h5 mt-4">Pending Payments</h2>
-    @if (manualPending.Any())
+    @if (userPending.Any())
     {
         <table class="table table-sm table-hover">
             <thead>
@@ -450,11 +445,17 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var tx in manualPending)
+                @foreach (var tx in userPending)
                 {
-                    var txDebt = tx.ReferenceId.HasValue && debtLookup.TryGetValue(tx.ReferenceId.Value, out var d2) ? d2 : null;
+                    var txDebt = debtLookup[tx.ReferenceId!.Value];
                     <tr>
-                        <td>@(txDebt?.Name ?? "—")</td>
+                        <td>
+                            @txDebt.Name
+                            @if (tx.IsExtraPayment)
+                            {
+                                <span class="badge bg-success-subtle text-success-emphasis ms-1" title="On top of the monthly payment">Extra</span>
+                            }
+                        </td>
                         <td class="text-nowrap">@tx.TransactionDate.ToString("MMM d, yyyy")</td>
                         <td class="text-end">@tx.Amount.ToString("C")</td>
                         <td>
@@ -486,7 +487,7 @@ else
     }
     else
     {
-        <p class="text-muted small">No pending payments scheduled. Use the "Schedule" button on a manual debt to add one.</p>
+        <p class="text-muted small">No pending payments. Use "Pay" on a debt to record one — the monthly payment or an extra one.</p>
     }
 }
 
@@ -501,7 +502,11 @@ else
                 </div>
                 <div class="modal-body">
                     <p>Mark <strong>@_confirmingPendingDebt?.Name</strong> payment of <strong>@_confirmingPendingPayment.Amount.ToString("C")</strong> on <strong>@_confirmingPendingPayment.TransactionDate.ToString("MMM d, yyyy")</strong> as cleared?</p>
-                    <p class="text-muted small">This will update the debt's last payment date and remove it from pending payments.</p>
+                    <p class="text-muted small">
+                        @(_confirmingPendingPayment.IsExtraPayment
+                            ? "It's an extra payment, so the debt's next due date stays as it is. It will be removed from pending payments."
+                            : "This will update the debt's last payment date and remove it from pending payments.")
+                    </p>
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-secondary" @onclick="() => { _confirmingPendingPayment = null; _confirmingPendingDebt = null; }">Cancel</button>
@@ -540,10 +545,40 @@ else
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">Schedule Payment — @_schedulePaymentDebt.Name</h5>
+                    <h5 class="modal-title">Pay — @_schedulePaymentDebt.Name</h5>
                     <button type="button" class="btn-close" @onclick="CloseSchedulePaymentModal"></button>
                 </div>
                 <div class="modal-body">
+                    <p class="text-muted small">Records the payment as pending in the account below. Confirm it here or on the Transactions page once it clears.</p>
+                    <div class="mb-3">
+                        <label class="form-label d-block">This payment is</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="payKind" id="payKindMonthly"
+                                   checked="@(!_schedulePaymentIsExtra)" @onchange="() => SetSchedulePaymentKind(false)" />
+                            <label class="form-check-label" for="payKindMonthly">
+                                The monthly payment
+                                <span class="text-muted small d-block">Replaces the projected payment for that month.</span>
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="payKind" id="payKindExtra"
+                                   checked="@_schedulePaymentIsExtra" @onchange="() => SetSchedulePaymentKind(true)" />
+                            <label class="form-check-label" for="payKindExtra">
+                                An extra payment
+                                <span class="text-muted small d-block">On top of the monthly payment — paying early, extra principal, a late fee.</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Pay from</label>
+                        <select class="form-select" @bind="_schedulePaymentAccountId">
+                            <option value="0">— Choose an account —</option>
+                            @foreach (var acct in _bankAccounts)
+                            {
+                                <option value="@acct.Id">@acct.Name (@acct.AccountType)</option>
+                            }
+                        </select>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label">Payment Date</label>
                         <input type="date" class="form-control" @bind="_schedulePaymentDate" @bind:format="yyyy-MM-dd" />
@@ -554,7 +589,12 @@ else
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Notes (optional)</label>
-                        <input class="form-control" @bind="_schedulePaymentNotes" placeholder="e.g., extra principal" />
+                        <input class="form-control" @bind="_schedulePaymentNotes"
+                               placeholder="@(_schedulePaymentIsExtra ? "e.g., extra principal, late fee" : "")" />
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="chkPaySubmitted" @bind="_schedulePaymentSubmitted" />
+                        <label class="form-check-label" for="chkPaySubmitted">I've already sent it (mark as submitted)</label>
                     </div>
                     @if (_schedulePaymentError is not null)
                     {
@@ -563,7 +603,7 @@ else
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-secondary" @onclick="CloseSchedulePaymentModal">Cancel</button>
-                    <button class="btn btn-primary" @onclick="SaveScheduledPaymentAsync">Schedule</button>
+                    <button class="btn btn-primary" @onclick="SaveScheduledPaymentAsync">Record payment</button>
                 </div>
             </div>
         </div>
@@ -1253,13 +1293,16 @@ else
     private Debt? _confirmingPendingDebt;
     private CashFlowTransaction? _deletingPendingPayment;
 
-    // Schedule payment modal (for adding a pending payment on a manual debt)
+    // Pay modal (records a pending payment — the monthly one or an extra one — on any debt)
     private bool _showSchedulePaymentModal;
     private Debt? _schedulePaymentDebt;
     private DateOnly _schedulePaymentDate;
     private decimal _schedulePaymentAmount;
     private string _schedulePaymentNotes = string.Empty;
     private string? _schedulePaymentError;
+    private bool _schedulePaymentIsExtra;
+    private bool _schedulePaymentSubmitted;
+    private int _schedulePaymentAccountId;   // 0 = none chosen
 
     private void OpenSchedule(Debt debt, StrategyResult result)
     {
@@ -1877,11 +1920,25 @@ else
     private void OpenSchedulePaymentModal(Debt debt)
     {
         _schedulePaymentDebt = debt;
-        _schedulePaymentDate = debt.NextPaymentDate ?? DateOnly.FromDateTime(DateTime.Today);
-        _schedulePaymentAmount = debt.TotalMonthlyPayment;
+        // The account the debt's payments already come out of: its own, else its group's.
+        _schedulePaymentAccountId = debt.BankAccountId
+            ?? _groups.FirstOrDefault(g => g.Id == debt.GroupId)?.BankAccountId
+            ?? 0;
         _schedulePaymentNotes = string.Empty;
+        _schedulePaymentSubmitted = false;
         _schedulePaymentError = null;
+        // The monthly payment is already projected for every debt with an account, so Pay usually means extra.
+        SetSchedulePaymentKind(isExtra: true);
         _showSchedulePaymentModal = true;
+    }
+
+    private void SetSchedulePaymentKind(bool isExtra)
+    {
+        if (_schedulePaymentDebt is null) return;
+        _schedulePaymentIsExtra = isExtra;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        _schedulePaymentDate = isExtra ? today : _schedulePaymentDebt.NextPaymentDate ?? today;
+        _schedulePaymentAmount = isExtra ? 0 : _schedulePaymentDebt.TotalMonthlyPayment;
     }
 
     private void CloseSchedulePaymentModal()
@@ -1898,26 +1955,29 @@ else
             _schedulePaymentError = "Amount must be greater than zero.";
             return;
         }
-        if (!_schedulePaymentDebt.BankAccountId.HasValue)
+        if (_schedulePaymentAccountId == 0)
         {
-            _schedulePaymentError = "Debt must have a bank account to schedule a payment.";
+            _schedulePaymentError = "Choose the account this payment comes out of.";
             return;
         }
-        var tx = new CashFlowTransaction
+        var debt = _schedulePaymentDebt;
+        var label = _schedulePaymentIsExtra ? "Extra Debt Payment" : "Debt Payment";
+        await DebtProjectionSvc.SchedulePaymentAsync(new CashFlowTransaction
         {
-            BankAccountId = _schedulePaymentDebt.BankAccountId.Value,
+            BankAccountId = _schedulePaymentAccountId,
             UserId = _userId,
             TransactionDate = _schedulePaymentDate,
             Amount = -_schedulePaymentAmount,
             Description = string.IsNullOrWhiteSpace(_schedulePaymentNotes)
-                ? $"Debt Payment: {_schedulePaymentDebt.Name}"
-                : $"Debt Payment: {_schedulePaymentDebt.Name} — {_schedulePaymentNotes}",
+                ? $"{label}: {debt.Name}"
+                : $"{label}: {debt.Name} — {_schedulePaymentNotes.Trim()}",
             Category = TransactionCategory.DebtPayment,
-            ReferenceId = _schedulePaymentDebt.Id,
+            ReferenceId = debt.Id,
             IsProjected = true,
             IsManualOverride = true,
-        };
-        await CashFlowRepo.InsertScheduledPaymentAsync(tx);
+            IsSubmitted = _schedulePaymentSubmitted,
+            IsExtraPayment = _schedulePaymentIsExtra,
+        });
         CloseSchedulePaymentModal();
         await LoadAsync();
     }
@@ -1931,10 +1991,7 @@ else
     private async Task ConfirmPendingPaymentAsync()
     {
         if (_confirmingPendingPayment is null) return;
-        var tx = _confirmingPendingPayment;
-        if (tx.ReferenceId.HasValue)
-            await DebtRepo.UpdateLastPaymentAsync(tx.ReferenceId.Value, _userId, tx.TransactionDate);
-        await CashFlowRepo.DeleteAsync(tx.Id, _userId);
+        await DebtProjectionSvc.ClearPaymentAsync(_confirmingPendingPayment, _userId);
         _confirmingPendingPayment = null;
         _confirmingPendingDebt = null;
         await LoadAsync();

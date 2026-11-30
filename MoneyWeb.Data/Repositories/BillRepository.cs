@@ -15,9 +15,11 @@ public class BillRepository(string connectionString) : IBillRepository
         var sql = $"""
             SELECT b.*,
                    ba.Name AS BankAccountName,
+                   d.Name AS DebtName,
                    (SELECT MAX(o.DueDate) FROM BillOccurrences o WHERE o.BillId = b.Id AND o.UserId = b.UserId) AS LastOccurrenceDueDate
             FROM Bills b
             LEFT JOIN BankAccounts ba ON ba.Id = b.BankAccountId
+            LEFT JOIN Debts d ON d.Id = b.DebtId AND d.UserId = b.UserId
             WHERE b.UserId = @UserId{(activeOnly ? " AND b.IsActive = 1" : "")}
             ORDER BY b.Name
             """;
@@ -29,9 +31,10 @@ public class BillRepository(string connectionString) : IBillRepository
         using var conn = Connect();
         return await conn.QuerySingleOrDefaultAsync<Bill>(
             """
-            SELECT b.*, ba.Name AS BankAccountName
+            SELECT b.*, ba.Name AS BankAccountName, d.Name AS DebtName
             FROM Bills b
             LEFT JOIN BankAccounts ba ON ba.Id = b.BankAccountId
+            LEFT JOIN Debts d ON d.Id = b.DebtId AND d.UserId = b.UserId
             WHERE b.Id = @Id AND b.UserId = @UserId
             """, new { Id = id, UserId = userId });
     }
@@ -42,10 +45,10 @@ public class BillRepository(string connectionString) : IBillRepository
         return await conn.ExecuteScalarAsync<int>(
             """
             INSERT INTO Bills (UserId, Name, Amount, Frequency, DayDue, AnnualMonth, Category,
-                               PaymentMethod, BankAccountId, Notes, IsActive, CreatedAt, UpdatedAt)
+                               PaymentMethod, BankAccountId, DebtId, Notes, IsActive, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES (@UserId, @Name, @Amount, @Frequency, @DayDue, @AnnualMonth, @Category,
-                    @PaymentMethod, @BankAccountId, @Notes, @IsActive, GETUTCDATE(), GETUTCDATE())
+                    @PaymentMethod, @BankAccountId, @DebtId, @Notes, @IsActive, GETUTCDATE(), GETUTCDATE())
             """, bill);
     }
 
@@ -57,7 +60,7 @@ public class BillRepository(string connectionString) : IBillRepository
             UPDATE Bills SET
                 Name = @Name, Amount = @Amount, Frequency = @Frequency, DayDue = @DayDue,
                 AnnualMonth = @AnnualMonth, Category = @Category, PaymentMethod = @PaymentMethod,
-                BankAccountId = @BankAccountId, Notes = @Notes, IsActive = @IsActive,
+                BankAccountId = @BankAccountId, DebtId = @DebtId, Notes = @Notes, IsActive = @IsActive,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """, bill);
@@ -192,18 +195,19 @@ public class BillRepository(string connectionString) : IBillRepository
             new { BillId = billId, UserId = userId, PayDate = payDate });
     }
 
-    public async Task UpdateOccurrenceStatusByBillAndPayDateAsync(int billId, int userId, DateOnly payDate, BillOccurrenceStatus status, DateOnly? submittedDate, DateOnly? newPlannedPayDate = null)
+    public async Task UpdateOccurrenceStatusByBillAndPayDateAsync(int billId, int userId, DateOnly payDate, BillOccurrenceStatus status, DateOnly? submittedDate, DateOnly? newPlannedPayDate = null, decimal? actualAmount = null)
     {
         using var conn = Connect();
         await conn.ExecuteAsync(
             """
             UPDATE BillOccurrences SET
                 Status = @Status, SubmittedDate = @SubmittedDate,
-                PlannedPayDate = COALESCE(@NewPlannedPayDate, PlannedPayDate), UpdatedAt = GETUTCDATE()
+                PlannedPayDate = COALESCE(@NewPlannedPayDate, PlannedPayDate),
+                ActualAmount = COALESCE(CAST(@ActualAmount AS decimal(18, 2)), ActualAmount), UpdatedAt = GETUTCDATE()
             WHERE BillId = @BillId AND UserId = @UserId
               AND (PlannedPayDate = @PayDate OR (PlannedPayDate IS NULL AND DueDate = @PayDate))
             """,
-            new { BillId = billId, UserId = userId, PayDate = payDate, Status = status, SubmittedDate = submittedDate, NewPlannedPayDate = newPlannedPayDate });
+            new { BillId = billId, UserId = userId, PayDate = payDate, Status = status, SubmittedDate = submittedDate, NewPlannedPayDate = newPlannedPayDate, ActualAmount = actualAmount });
     }
 
     public async Task ConfirmPaymentByBillAndPayDateAsync(int billId, int userId, DateOnly payDate, decimal amount)
@@ -232,6 +236,8 @@ public class BillRepository(string connectionString) : IBillRepository
             SELECT o.Id
             FROM BillOccurrences o
             WHERE o.UserId = @UserId AND o.Status <> {(int)BillOccurrenceStatus.Confirmed}
+              -- Bills charged to a card have no bank cash flow of their own, so nothing is missing.
+              AND NOT EXISTS (SELECT 1 FROM Bills b WHERE b.Id = o.BillId AND b.UserId = o.UserId AND b.DebtId IS NOT NULL)
               AND NOT EXISTS (
                 SELECT 1 FROM CashFlowTransactions c
                 WHERE c.UserId = o.UserId AND c.Category = {(int)TransactionCategory.Bill}

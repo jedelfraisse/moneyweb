@@ -72,7 +72,10 @@ public class DebtRepository(string connectionString) : IDebtRepository
     public async Task DeleteAsync(int id, int userId)
     {
         using var conn = Connect();
-        await conn.ExecuteAsync("DELETE FROM Debts WHERE Id = @Id AND UserId = @UserId", new { Id = id, UserId = userId });
+        await conn.ExecuteAsync("""
+            UPDATE Bills SET DebtId = NULL WHERE DebtId = @Id AND UserId = @UserId;
+            DELETE FROM Debts WHERE Id = @Id AND UserId = @UserId;
+            """, new { Id = id, UserId = userId });
     }
 
     public async Task UpdateLastPaymentAsync(int id, int userId, DateOnly paymentDate)

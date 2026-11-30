@@ -7,6 +7,9 @@ public class DebtProjectionService : IDebtProjectionService
 {
     private const int HorizonMonths = 36;
 
+    /// <summary>How far apart a user-handled payment and a generated one can be and still be the same period's.</summary>
+    private const int HalfMonthDays = 15;
+
     private readonly IDebtRepository _debtRepo;
     private readonly IDebtGroupRepository _groupRepo;
     private readonly ICashFlowRepository _cfRepo;
@@ -67,9 +70,7 @@ public class DebtProjectionService : IDebtProjectionService
                 UserId = userId,
                 BankAccountId = effectiveBanks[p.DebtId]!.Value,
                 TransactionDate = p.Date,
-                Description = p.FeesAmount > 0
-                    ? $"Debt Payment: {p.DebtName} (+ {p.FeesAmount.ToString("C")} fees)"
-                    : $"Debt Payment: {p.DebtName}",
+                Description = $"Debt Payment: {p.DebtName}",   // amount below already includes any fees
                 Amount = -(p.Amount + p.FeesAmount),
                 Category = TransactionCategory.DebtPayment,
                 ReferenceId = p.DebtId,
@@ -81,6 +82,30 @@ public class DebtProjectionService : IDebtProjectionService
             });
 
         await _cfRepo.BulkInsertProjectedAsync(await SkipPeriodsUserHandledAsync(transactions, userId));
+    }
+
+    public async Task SchedulePaymentAsync(CashFlowTransaction payment)
+    {
+        if (!payment.IsExtraPayment && payment.ReferenceId is { } debtId)
+        {
+            var replaced = (await _cfRepo.GetForSourceAsync(debtId, payment.UserId, TransactionCategory.DebtPayment))
+                .Where(t => t.IsProjected && !t.IsManualOverride && !t.IsSubmitted && !t.IsExtraPayment
+                            && Math.Abs(t.TransactionDate.DayNumber - payment.TransactionDate.DayNumber) <= HalfMonthDays)
+                .OrderBy(t => Math.Abs(t.TransactionDate.DayNumber - payment.TransactionDate.DayNumber))
+                .FirstOrDefault();
+            if (replaced is not null)
+                await _cfRepo.DeleteAsync(replaced.Id, payment.UserId);
+        }
+        await _cfRepo.InsertScheduledPaymentAsync(payment);
+    }
+
+    public async Task ClearPaymentAsync(CashFlowTransaction payment, int userId)
+    {
+        if (payment.ReferenceId is { } debtId && !payment.IsExtraPayment)
+            await _debtRepo.UpdateLastPaymentAsync(debtId, userId, payment.TransactionDate);
+        await _cfRepo.DeleteAsync(payment.Id, userId);
+        if (payment.ReferenceId is { } id)
+            await PushDebtAsync(id, userId);
     }
 
     private async Task PushUngroupedAsync(Debt debt, int userId)
@@ -101,9 +126,7 @@ public class DebtProjectionService : IDebtProjectionService
                 UserId = userId,
                 BankAccountId = debt.BankAccountId!.Value,
                 TransactionDate = p.Date,
-                Description = p.FeesAmount > 0
-                    ? $"Debt Payment: {p.DebtName} (+ {p.FeesAmount.ToString("C")} fees)"
-                    : $"Debt Payment: {p.DebtName}",
+                Description = $"Debt Payment: {p.DebtName}",   // amount below already includes any fees
                 Amount = -(p.Amount + p.FeesAmount),
                 Category = TransactionCategory.DebtPayment,
                 ReferenceId = p.DebtId,
@@ -135,7 +158,7 @@ public class DebtProjectionService : IDebtProjectionService
     /// <summary>
     /// Rows the user has moved, edited or submitted survive regeneration on purpose — but each one still stands for
     /// a scheduled payment. Drop the generated payment nearest each such row (within half a month) so the period
-    /// isn't paid twice in cash flow.
+    /// isn't paid twice in cash flow. Extra payments are the exception: they're on top of that period's payment.
     /// </summary>
     private async Task<List<CashFlowTransaction>> SkipPeriodsUserHandledAsync(IEnumerable<CashFlowTransaction> generated, int userId)
     {
@@ -143,11 +166,11 @@ public class DebtProjectionService : IDebtProjectionService
         foreach (var debtId in result.Select(t => t.ReferenceId!.Value).Distinct().ToList())
         {
             var kept = (await _cfRepo.GetForSourceAsync(debtId, userId, TransactionCategory.DebtPayment))
-                .Where(t => t.IsProjected && (t.IsManualOverride || t.IsSubmitted));
+                .Where(t => t.IsProjected && !t.IsExtraPayment && (t.IsManualOverride || t.IsSubmitted));
             foreach (var k in kept)
             {
                 var nearest = result
-                    .Where(t => t.ReferenceId == debtId && Math.Abs(t.TransactionDate.DayNumber - k.TransactionDate.DayNumber) <= 15)
+                    .Where(t => t.ReferenceId == debtId && Math.Abs(t.TransactionDate.DayNumber - k.TransactionDate.DayNumber) <= HalfMonthDays)
                     .OrderBy(t => Math.Abs(t.TransactionDate.DayNumber - k.TransactionDate.DayNumber))
                     .FirstOrDefault();
                 if (nearest is not null) result.Remove(nearest);
