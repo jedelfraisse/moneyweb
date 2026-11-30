@@ -50,10 +50,12 @@ public class DebtPayoffService
         {
             var strategyOrder = strategy switch
             {
-                PayoffStrategy.Avalanche => debts.OrderByDescending(d => d.EffectiveInterestRate(asOf)).ThenBy(d => d.Id).ToList(),
+                // Ties on today's rate (e.g. a 0% promo card vs. a 0% debt) go to the higher go-to rate: that balance
+                // costs the most once the promo ends, so clearing it first avoids the interest.
+                PayoffStrategy.Avalanche => debts.OrderByDescending(d => d.EffectiveInterestRate(asOf)).ThenByDescending(d => d.InterestRate).ThenBy(d => d.Id).ToList(),
                 PayoffStrategy.Snowball  => debts.OrderBy(d => balances[d.Id]).ThenBy(d => d.Id).ToList(),
                 PayoffStrategy.Custom    => debts.OrderBy(d => d.GroupSortOrder).ThenBy(d => d.Id).ToList(),
-                _                        => debts.OrderByDescending(d => d.EffectiveInterestRate(asOf)).ThenBy(d => d.Id).ToList()
+                _                        => debts.OrderByDescending(d => d.EffectiveInterestRate(asOf)).ThenByDescending(d => d.InterestRate).ThenBy(d => d.Id).ToList()
             };
             var urgent = strategyOrder.Where(d => d.IsPromoUrgent(asOf, PromoUrgencyHorizonMonths))
                                        .OrderBy(d => d.PromoExpirationDate);

@@ -143,7 +143,7 @@ public class PaycheckPlanService(
             Paychecks = allocations,
             ExtraPrincipalTarget = debts
                 .Where(d => d.Balance > 0 && d.AcceptsExtraPrincipal)
-                .OrderByDescending(d => d.EffectiveInterestRate(today)).ThenBy(d => d.Balance)
+                .OrderByDescending(d => d.EffectiveInterestRate(today)).ThenByDescending(d => d.InterestRate).ThenBy(d => d.Balance)
                 .FirstOrDefault(),
             NextPayday = nextPayday,
             SafeToSpendNow = safeNow,

@@ -36,3 +36,23 @@ public class ExtraPaymentOptionsTests
         Assert.Equal(250m, plan.NextPaymentAmounts[takesExtras.Id]);
     }
 }
+
+public class AvalancheTieBreakTests
+{
+    [Fact]
+    public void A_zero_percent_promo_card_beats_a_zero_percent_debt_for_extra_money()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var collections = new Debt { Id = 1, Name = "0% collections", Balance = 7700, InterestRate = 0m, MinimumPayment = 25, IsActive = true };
+        var promoCard = new Debt
+        {
+            Id = 8, Name = "Promo card", Balance = 1800, InterestRate = 0.2949m, MinimumPayment = 50, IsActive = true,
+            PromoInterestRate = 0m, PromoStartDate = today.AddMonths(-3), PromoExpirationDate = today.AddMonths(28)
+        };
+
+        var plan = new MoneyWeb.Data.Services.DebtPayoffService().Calculate([collections, promoCard], monthlyBudget: 375).Avalanche;
+
+        Assert.Equal(350m, plan.NextPaymentAmounts[promoCard.Id]);
+        Assert.Equal(25m, plan.NextPaymentAmounts[collections.Id]);
+    }
+}
