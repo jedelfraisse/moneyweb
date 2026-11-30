@@ -1,21 +1,10 @@
-@page "/paycheck-plan"
-@rendermode InteractiveServer
-@using MoneyWeb.Blazor.Services
 @using MoneyWeb.Data.Models
 @using MoneyWeb.Data.Services
-@attribute [Authorize]
-@inject CurrentUserService CurrentUserService
 @inject IPaycheckPlanService PlanSvc
-@inject NavigationManager Nav
 @inject SqidsEncoder<int> Sqids
 
-<PageTitle>Paycheck Plan – MoneyWeb</PageTitle>
-
-<h2 class="mb-1">Paycheck Plan
-    <PageInfoPopover Title="Paycheck Plan" Content="Every paycheck carries its fair share of every bill and debt, in proportion to its size, so no single paycheck has to cover a big payment like the mortgage. Bills that take partial payments are paid a share now; the rest have a share set aside and are paid in full on their due date. What's left is yours to spend." />
-</h2>
-<p class="text-muted">What to do with each paycheck: pay, set aside, and what's left to spend.</p>
-
+@* The paycheck plan for a user: what each upcoming paycheck pays, sets aside, and leaves to spend.
+   Reloads whenever Version changes, so the host page can refresh it after editing income. *@
 @if (_plan is null)
 {
     <p>Loading&hellip;</p>
@@ -23,7 +12,7 @@
 else if (_plan.PlannedMonthlyIncome <= 0)
 {
     <div class="alert alert-info">
-        Add your paychecks on the <a href="/income">Income</a> page to see how each one covers your bills and debts.
+        Add your paychecks above (and keep "Include in the paycheck plan" on) to see how each one covers your bills and debts.
     </div>
 }
 else
@@ -87,7 +76,7 @@ else
     <h5 class="mb-2">Upcoming paychecks</h5>
     @if (p.Paychecks.Count == 0)
     {
-        <p class="text-muted small fst-italic">No paychecks in the next two months. Check the next pay dates on the <a href="/income">Income</a> page.</p>
+        <p class="text-muted small fst-italic">No paychecks in the next two months. Check the next pay dates above.</p>
     }
     <div class="row g-3 mb-4">
         @foreach (var a in p.Paychecks)
@@ -214,13 +203,17 @@ else
 }
 
 @code {
-    private PaycheckPlan? _plan;
+    [Parameter, EditorRequired] public int UserId { get; set; }
+    [Parameter] public int Version { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    private PaycheckPlan? _plan;
+    private int _loadedVersion = -1;
+
+    protected override async Task OnParametersSetAsync()
     {
-        var user = await CurrentUserService.GetCurrentUserAsync();
-        if (user?.IsApproved != true) { Nav.NavigateTo("/"); return; }
-        _plan = await PlanSvc.GetAsync(user.Id, DateOnly.FromDateTime(DateTime.Today));
+        if (UserId == 0 || _loadedVersion == Version) return;
+        _loadedVersion = Version;
+        _plan = await PlanSvc.GetAsync(UserId, DateOnly.FromDateTime(DateTime.Today));
     }
 
     private string? Href(Obligation o) => o.Kind switch

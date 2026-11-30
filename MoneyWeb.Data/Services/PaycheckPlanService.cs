@@ -31,7 +31,7 @@ public class PaycheckPlan
 {
     public DateOnly Today { get; init; }
 
-    /// <summary>Monthly income the plan counts on: each source × its regular paychecks per month (extra ones excluded).</summary>
+    /// <summary>Monthly income the plan counts on: each included source × its regular paychecks per month (extra ones excluded).</summary>
     public decimal PlannedMonthlyIncome { get; init; }
     public IReadOnlyList<Obligation> Obligations { get; init; } = [];
     public decimal MonthlyObligations => Obligations.Sum(o => o.Monthly);
@@ -80,7 +80,9 @@ public class PaycheckPlanService(
 
     public async Task<PaycheckPlan> GetAsync(int userId, DateOnly today)
     {
-        var incomes = (await incomeRepo.GetAllAsync(userId, activeOnly: true)).ToList();
+        var allIncomes = (await incomeRepo.GetAllAsync(userId, activeOnly: true)).ToList();
+        var incomes = allIncomes.Where(i => i.IncludeInPlan).ToList();
+        var excludedIncomeIds = allIncomes.Where(i => !i.IncludeInPlan).Select(i => i.Id).ToHashSet();
         var debts = (await debtRepo.GetAllAsync(userId, activeOnly: true)).ToList();
         var groups = (await groupRepo.GetAllAsync(userId)).ToList();
         var bills = (await billRepo.GetAllAsync(userId, activeOnly: true)).ToList();
@@ -94,7 +96,7 @@ public class PaycheckPlanService(
         var nextPayday = paychecks.Where(p => p.Date >= today).Select(p => (DateOnly?)p.Date).FirstOrDefault();
         var paydayAfter = paychecks.Where(p => p.Date > (nextPayday ?? today)).Select(p => (DateOnly?)p.Date).FirstOrDefault();
         var through = (paydayAfter ?? today.AddMonths(1)).AddDays(-1);
-        var (safeNow, hasAccounts) = await SafeToSpendAsync(userId, today, through);
+        var (safeNow, hasAccounts) = await SafeToSpendAsync(userId, today, through, excludedIncomeIds);
 
         return new PaycheckPlan
         {
@@ -214,8 +216,8 @@ public class PaycheckPlanService(
         }).ToList();
 
     /// <summary>Lowest running checking/savings total from today through <paramref name="through"/>, with every pending
-    /// cash-flow entry applied on its date (overdue ones today).</summary>
-    private async Task<(decimal Safe, bool HasAccounts)> SafeToSpendAsync(int userId, DateOnly today, DateOnly through)
+    /// cash-flow entry applied on its date (overdue ones today) — except income left out of the plan.</summary>
+    private async Task<(decimal Safe, bool HasAccounts)> SafeToSpendAsync(int userId, DateOnly today, DateOnly through, HashSet<int> excludedIncomeIds)
     {
         var accounts = (await accountRepo.GetAllAsync(userId))
             .Where(a => a.AccountType is AccountType.Checking or AccountType.Savings).ToList();
@@ -223,7 +225,9 @@ public class PaycheckPlanService(
 
         var pending = new List<CashFlowTransaction>();
         foreach (var a in accounts)
-            pending.AddRange(await cfRepo.GetForAccountAsync(a.Id, userId, today.AddYears(-5), through));
+            pending.AddRange((await cfRepo.GetForAccountAsync(a.Id, userId, today.AddYears(-5), through))
+                // Income left out of the plan isn't counted on here either.
+                .Where(t => !(t.Category == TransactionCategory.Income && t.ReferenceId is { } iid && excludedIncomeIds.Contains(iid))));
 
         var running = accounts.Sum(a => a.CurrentBalance);
         running += pending.Where(t => t.TransactionDate <= today).Sum(t => t.Amount);
