@@ -9,7 +9,6 @@
 @inject IBankAccountRepository AccountRepo
 @inject ICashFlowRepository CashFlowRepo
 @inject IIncomeRepository IncomeRepo
-@inject IDebtRepository DebtRepo
 @inject IBillRepository BillRepo
 @inject IDebtProjectionService DebtProjectionSvc
 @inject NavigationManager Nav
@@ -232,7 +231,7 @@ else
                                     }
                                     else if (t.IsManualOverride && t.Category == TransactionCategory.DebtPayment)
                                     {
-                                        <span class="badge bg-warning text-dark">⏳ Pending Payment</span>
+                                        <span class="badge bg-warning text-dark">⏳ Pending @(t.IsExtraPayment ? "Extra " : "")Payment</span>
                                     }
                                     else if (t.IsManualOverride)
                                     {
@@ -645,14 +644,11 @@ else
         // out of order (previously this only ran on Clear, and always advanced from the stored value).
         if (tx.Category == TransactionCategory.Income && tx.ReferenceId.HasValue)
             await IncomeRepo.AdvanceNextPaymentFromAsync(tx.ReferenceId.Value, _userId, tx.TransactionDate);
-        // When clearing a debt payment, advance the debt's last payment date and re-push projections
+        // When clearing a debt payment, advance the debt's last payment date (not for an extra payment) and re-push projections
         if (_confirmIsClearing && tx.Category == TransactionCategory.DebtPayment && tx.ReferenceId.HasValue)
         {
-            await DebtRepo.UpdateLastPaymentAsync(tx.ReferenceId.Value, _userId, tx.TransactionDate);
-            await CashFlowRepo.DeleteAsync(tx.Id, _userId);
+            await DebtProjectionSvc.ClearPaymentAsync(tx, _userId);
             CancelConfirm();
-            await LoadAsync();
-            await DebtProjectionSvc.PushDebtAsync(tx.ReferenceId.Value, _userId);
             await LoadAsync();
             return;
         }
