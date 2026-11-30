@@ -45,10 +45,10 @@ public class BillRepository(string connectionString) : IBillRepository
         return await conn.ExecuteScalarAsync<int>(
             """
             INSERT INTO Bills (UserId, Name, Amount, Frequency, DayDue, AnnualMonth, Category,
-                               PaymentMethod, BankAccountId, DebtId, CardChargesFrom, CardPaidThrough, Notes, IsActive, CreatedAt, UpdatedAt)
+                               PaymentMethod, PaymentFlexibility, BankAccountId, DebtId, CardChargesFrom, CardPaidThrough, Notes, IsActive, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES (@UserId, @Name, @Amount, @Frequency, @DayDue, @AnnualMonth, @Category,
-                    @PaymentMethod, @BankAccountId, @DebtId, @CardChargesFrom, @CardPaidThrough, @Notes, @IsActive, GETUTCDATE(), GETUTCDATE())
+                    @PaymentMethod, @PaymentFlexibility, @BankAccountId, @DebtId, @CardChargesFrom, @CardPaidThrough, @Notes, @IsActive, GETUTCDATE(), GETUTCDATE())
             """, bill);
     }
 
@@ -59,7 +59,7 @@ public class BillRepository(string connectionString) : IBillRepository
             """
             UPDATE Bills SET
                 Name = @Name, Amount = @Amount, Frequency = @Frequency, DayDue = @DayDue,
-                AnnualMonth = @AnnualMonth, Category = @Category, PaymentMethod = @PaymentMethod,
+                AnnualMonth = @AnnualMonth, Category = @Category, PaymentMethod = @PaymentMethod, PaymentFlexibility = @PaymentFlexibility,
                 BankAccountId = @BankAccountId, DebtId = @DebtId, CardChargesFrom = @CardChargesFrom, CardPaidThrough = @CardPaidThrough,
                 Notes = @Notes, IsActive = @IsActive,
                 UpdatedAt = GETUTCDATE()

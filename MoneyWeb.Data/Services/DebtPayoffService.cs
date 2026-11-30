@@ -69,7 +69,7 @@ public class DebtPayoffService
         var minSum = debts.Where(d => balances[d.Id] > 0).Sum(d => d.MinimumPayment);
         var surplus = Math.Max(0m, monthlyBudget - minSum);
         var focusDebt = strategy != PayoffStrategy.MinimumOnly
-            ? nextCycleOrder.FirstOrDefault(d => balances[d.Id] > 0 && !d.IsFixedPayment)
+            ? nextCycleOrder.FirstOrDefault(d => balances[d.Id] > 0 && d.AcceptsExtraPrincipal)
             : null;
         var nextPaymentAmounts = debts.ToDictionary(d => d.Id, d =>
         {
@@ -142,7 +142,7 @@ public class DebtPayoffService
             {
                 foreach (var debt in GetPriorityOrder(currentDate))
                 {
-                    if (balances[debt.Id] <= 0 || debt.IsFixedPayment) continue;
+                    if (balances[debt.Id] <= 0 || !debt.AcceptsExtraPrincipal) continue;
                     var extra = Math.Min(budgetRemaining, balances[debt.Id]);
                     balances[debt.Id] -= extra;
                     budgetRemaining -= extra;
