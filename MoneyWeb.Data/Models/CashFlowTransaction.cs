@@ -30,7 +30,11 @@ public enum TransactionCategory
     Income,
     SinkingFundContribution,
     SinkingFundPayment,
-    Other
+    Other,
+    /// <summary>Paying off a bill that was charged to a credit card / line of credit: leaves the account that pays the
+    /// card on the card's due date. ReferenceId is the bill. Clearing it doesn't record a bill occurrence — the charge
+    /// itself already happened on the card.</summary>
+    CardCharge
 }
 
 /// <summary>

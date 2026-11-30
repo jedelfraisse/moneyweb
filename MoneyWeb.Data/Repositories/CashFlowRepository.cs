@@ -372,7 +372,7 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
           AND (
             (cft.ReferenceId IS NOT NULL AND cft.Category = {(int)TransactionCategory.DebtPayment} AND NOT EXISTS (SELECT 1 FROM Debts d WHERE d.Id = cft.ReferenceId))
             OR
-            (cft.ReferenceId IS NOT NULL AND cft.Category = {(int)TransactionCategory.Bill} AND NOT EXISTS (SELECT 1 FROM Bills b WHERE b.Id = cft.ReferenceId))
+            (cft.ReferenceId IS NOT NULL AND cft.Category IN ({(int)TransactionCategory.Bill}, {(int)TransactionCategory.CardCharge}) AND NOT EXISTS (SELECT 1 FROM Bills b WHERE b.Id = cft.ReferenceId))
             OR
             NOT EXISTS (SELECT 1 FROM BankAccounts a WHERE a.Id = cft.BankAccountId)
           )

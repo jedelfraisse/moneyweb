@@ -71,6 +71,31 @@ public class Debt
 
     public PromoExpirationBehavior PromoExpirationBehavior { get; set; } = PromoExpirationBehavior.RevertToStandardRate;
 
+    /// <summary>
+    /// Credit cards / lines of credit: pay off the bills charged to it in full each month, so each charge shows in the
+    /// paying bank account's cash flow on the card's due date. Off = the charges are carried on the balance.
+    /// </summary>
+    public bool PayOffChargesMonthly { get; set; } = true;
+
+    /// <summary>Assumed days from statement closing to the payment due date (US cards must give at least 21).</summary>
+    public const int StatementToDueDays = 25;
+
+    /// <summary>
+    /// The card due date a charge made on <paramref name="chargeDate"/> is paid on: the statement closes about
+    /// <see cref="StatementToDueDays"/> days before each due date, so the charge lands on the first due date at least
+    /// that far after it. Example: due the 15th — a Nov 10 charge is due Dec 15, a Nov 22 charge Jan 15. Without a
+    /// payment day, assume about a month later.
+    /// </summary>
+    public DateOnly CardPaymentDateFor(DateOnly chargeDate)
+    {
+        var earliest = chargeDate.AddDays(StatementToDueDays);
+        if (PaymentDayOfMonth is not int day) return chargeDate.AddDays(30);
+        var candidate = new DateOnly(earliest.Year, earliest.Month, Math.Min(day, DateTime.DaysInMonth(earliest.Year, earliest.Month)));
+        if (candidate >= earliest) return candidate;
+        var next = earliest.AddMonths(1);
+        return new DateOnly(next.Year, next.Month, Math.Min(day, DateTime.DaysInMonth(next.Year, next.Month)));
+    }
+
     // Navigation — fees loaded separately by repository
     public List<DebtFee> Fees { get; set; } = [];
     public BankAccount? BankAccount { get; set; }

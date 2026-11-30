@@ -45,10 +45,10 @@ public class BillRepository(string connectionString) : IBillRepository
         return await conn.ExecuteScalarAsync<int>(
             """
             INSERT INTO Bills (UserId, Name, Amount, Frequency, DayDue, AnnualMonth, Category,
-                               PaymentMethod, BankAccountId, DebtId, Notes, IsActive, CreatedAt, UpdatedAt)
+                               PaymentMethod, BankAccountId, DebtId, CardChargesFrom, CardPaidThrough, Notes, IsActive, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES (@UserId, @Name, @Amount, @Frequency, @DayDue, @AnnualMonth, @Category,
-                    @PaymentMethod, @BankAccountId, @DebtId, @Notes, @IsActive, GETUTCDATE(), GETUTCDATE())
+                    @PaymentMethod, @BankAccountId, @DebtId, @CardChargesFrom, @CardPaidThrough, @Notes, @IsActive, GETUTCDATE(), GETUTCDATE())
             """, bill);
     }
 
@@ -60,7 +60,8 @@ public class BillRepository(string connectionString) : IBillRepository
             UPDATE Bills SET
                 Name = @Name, Amount = @Amount, Frequency = @Frequency, DayDue = @DayDue,
                 AnnualMonth = @AnnualMonth, Category = @Category, PaymentMethod = @PaymentMethod,
-                BankAccountId = @BankAccountId, DebtId = @DebtId, Notes = @Notes, IsActive = @IsActive,
+                BankAccountId = @BankAccountId, DebtId = @DebtId, CardChargesFrom = @CardChargesFrom, CardPaidThrough = @CardPaidThrough,
+                Notes = @Notes, IsActive = @IsActive,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """, bill);
@@ -226,6 +227,16 @@ public class BillRepository(string connectionString) : IBillRepository
                 VALUES (@BillId, @UserId, @PayDate, @Amount, @Amount, {(int)BillOccurrenceStatus.Confirmed}, GETUTCDATE(), GETUTCDATE());
             """,
             new { BillId = billId, UserId = userId, PayDate = payDate, Amount = amount });
+    }
+
+    public async Task SetCardPaidThroughAsync(int billId, int userId, DateOnly paidThrough)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync(
+            """
+            UPDATE Bills SET CardPaidThrough = @PaidThrough, UpdatedAt = GETUTCDATE()
+            WHERE Id = @Id AND UserId = @UserId AND (CardPaidThrough IS NULL OR CardPaidThrough < @PaidThrough)
+            """, new { Id = billId, UserId = userId, PaidThrough = paidThrough });
     }
 
     public async Task<IEnumerable<int>> GetOpenOccurrenceIdsMissingCashFlowAsync(int userId)

@@ -38,12 +38,12 @@ public class DebtRepository(string connectionString) : IDebtRepository
             INSERT INTO Debts (UserId, GroupId, GroupSortOrder, BankAccountId, Name, Lender, DebtType, Balance, CreditLimit, InterestRate, MinimumPayment,
                                IsFixedPayment, PaymentDayOfMonth, LastPaymentDate, PaymentMethod, PayoffDate, IsActive,
                                PromoInterestRate, PromoExpirationDate, PromoStartDate, PromoOriginalBalance, PromoExpirationBehavior,
-                               CreatedAt, UpdatedAt)
+                               PayOffChargesMonthly, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES (@UserId, @GroupId, @GroupSortOrder, @BankAccountId, @Name, @Lender, @DebtType, @Balance, @CreditLimit, @InterestRate, @MinimumPayment,
                     @IsFixedPayment, @PaymentDayOfMonth, @LastPaymentDate, @PaymentMethod, @PayoffDate, @IsActive,
                     @PromoInterestRate, @PromoExpirationDate, @PromoStartDate, @PromoOriginalBalance, @PromoExpirationBehavior,
-                    GETUTCDATE(), GETUTCDATE())
+                    @PayOffChargesMonthly, GETUTCDATE(), GETUTCDATE())
             """;
         return await conn.ExecuteScalarAsync<int>(sql, debt);
     }
@@ -63,6 +63,7 @@ public class DebtRepository(string connectionString) : IDebtRepository
                 PromoInterestRate = @PromoInterestRate, PromoExpirationDate = @PromoExpirationDate,
                 PromoStartDate = @PromoStartDate, PromoOriginalBalance = @PromoOriginalBalance,
                 PromoExpirationBehavior = @PromoExpirationBehavior,
+                PayOffChargesMonthly = @PayOffChargesMonthly,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """;
@@ -72,8 +73,11 @@ public class DebtRepository(string connectionString) : IDebtRepository
     public async Task DeleteAsync(int id, int userId)
     {
         using var conn = Connect();
-        await conn.ExecuteAsync("""
-            UPDATE Bills SET DebtId = NULL WHERE DebtId = @Id AND UserId = @UserId;
+        await conn.ExecuteAsync($"""
+            DELETE FROM CashFlowTransactions
+            WHERE UserId = @UserId AND IsProjected = 1 AND Category = {(int)TransactionCategory.CardCharge}
+              AND ReferenceId IN (SELECT Id FROM Bills WHERE DebtId = @Id AND UserId = @UserId);
+            UPDATE Bills SET DebtId = NULL, CardChargesFrom = NULL, CardPaidThrough = NULL WHERE DebtId = @Id AND UserId = @UserId;
             DELETE FROM Debts WHERE Id = @Id AND UserId = @UserId;
             """, new { Id = id, UserId = userId });
     }

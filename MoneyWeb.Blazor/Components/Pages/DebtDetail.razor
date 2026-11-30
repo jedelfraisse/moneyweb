@@ -11,6 +11,8 @@
 @inject IBankAccountRepository AccountRepo
 @inject ICashFlowRepository CashFlowRepo
 @inject IDebtProjectionService DebtProjectionSvc
+@inject IBillRepository BillRepo
+@inject BillProjectionService BillProjection
 @inject DebtPayoffService PayoffSvc
 @inject NavigationManager Nav
 @inject SqidsEncoder<int> Sqids
@@ -153,6 +155,138 @@ else
         </div>
     </div>
 
+    @* ── Bills charged to this card ── *@
+    @if (_cardBills.Count > 0 || d.DebtType is DebtType.CreditCard or DebtType.LineOfCredit)
+    {
+        <div class="card mb-4"><div class="card-body">
+            <h6 class="mb-2">Bills charged to this @(d.DebtType == DebtType.LineOfCredit ? "line of credit" : "card")</h6>
+            @if (_cardBills.Count == 0)
+            {
+                <p class="text-muted small fst-italic mb-0">
+                    None. To charge a bill here, choose @d.Name as its Payment Account on the <a href="/bills">Bills page</a>.
+                </p>
+            }
+            else
+            {
+                var monthlyCharges = _cardBills.Sum(b => b.MonthlyEquivalent);
+                var paysOff = d.PayOffChargesMonthly && _bankAccount is not null;
+                // Rough sign the card carries debt beyond this cycle's charges (only one balance is stored).
+                var carriesBalance = d.Balance > monthlyCharges;
+                // The payment actually planned (a group's strategy may pay more than the minimum).
+                var payment = _plan?.NextPaymentAmounts.GetValueOrDefault(d.Id, d.MinimumPayment) ?? d.MinimumPayment;
+                <div class="row g-3">
+                    <div class="col-lg-7">
+                        <div class="table-responsive">
+                            <table class="table table-sm small align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Bill</th><th>Frequency</th><th class="text-end">Amount</th>
+                                        <th class="text-center">Next charge</th><th class="text-end">Avg / mo</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var b in _cardBills)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <a href="/bills">@b.Name</a>
+                                                @if (b.PaymentMethod == DebtPaymentMethod.AutoDraft) { <span class="badge bg-light text-dark border ms-1">Auto-draft</span> }
+                                            </td>
+                                            <td>@FrequencyLabel(b.Frequency)</td>
+                                            <td class="text-end">@b.Amount.ToString("C")</td>
+                                            <td class="text-center text-nowrap">@b.UpcomingDueDate(today).ToString("MMM d, yyyy")</td>
+                                            <td class="text-end">@b.MonthlyEquivalent.ToString("C")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot>
+                                    <tr class="fw-semibold">
+                                        <td colspan="4">Recurring charges, average per month</td>
+                                        <td class="text-end">@monthlyCharges.ToString("C")</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                        @if (paysOff)
+                        {
+                            <div class="small mt-2 text-muted">
+                                Paid off in full each month: each charge comes out of
+                                <a href="/transactions/@Sqids.Encode(_bankAccount!.Id)">@_bankAccount.Name</a> on the card's due date,
+                                on top of the @payment.ToString("C") monthly payment, which keeps going to the balance.
+                            </div>
+                        }
+                        else if (monthlyCharges > payment)
+                        {
+                            <div class="small mt-2 text-warning-emphasis">
+                                ⚠ These charges are more than the @payment.ToString("C") monthly payment, so they add about
+                                @((monthlyCharges - payment).ToString("C")) a month to the balance on their own, before interest.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="small mt-2 text-muted">
+                                Carried on the balance: of the @payment.ToString("C") monthly payment, @monthlyCharges.ToString("C")
+                                covers these charges and @((payment - monthlyCharges).ToString("C")) goes toward the balance.
+                                To keep @payment.ToString("C") going to the balance, pay @((payment + monthlyCharges).ToString("C")).
+                            </div>
+                        }
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="fw-semibold small mb-1">Charges in the next @UpcomingDays days</div>
+                        @if (_upcomingCharges.Count == 0)
+                        {
+                            <p class="text-muted small fst-italic mb-0">No charges scheduled.</p>
+                        }
+                        else
+                        {
+                            <table class="table table-sm small mb-1">
+                                <tbody>
+                                    @foreach (var (date, bill) in _upcomingCharges)
+                                    {
+                                        <tr>
+                                            <td class="text-nowrap">@date.ToString("MMM d")</td>
+                                            <td>@bill.Name</td>
+                                            <td class="text-end">@bill.Amount.ToString("C")</td>
+                                            @if (paysOff)
+                                            {
+                                                <td class="text-muted text-nowrap" title="Paid from @_bankAccount!.Name on the card's due date">→ @d.CardPaymentDateFor(date).ToString("MMM d")</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot>
+                                    <tr class="fw-semibold">
+                                        <td colspan="2">Total</td>
+                                        <td class="text-end">@_upcomingCharges.Sum(u => u.Bill.Amount).ToString("C")</td>
+                                        @if (paysOff) { <td></td> }
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        }
+                    </div>
+                </div>
+                @if (carriesBalance)
+                {
+                    <div class="alert alert-warning small mt-3 mb-0">
+                        ⚠ This card carries a balance of @d.Balance.ToString("C"). Most cards charge interest on new purchases from
+                        the day they post until the whole balance is paid off, so these bills are likely costing interest, which can
+                        cancel out any rewards. Consider charging them to a card you pay in full each month.
+                    </div>
+                }
+                @if (d.PayOffChargesMonthly && _bankAccount is null)
+                {
+                    <div class="alert alert-info small mt-3 mb-0">
+                        This card has no bank account to pay from, so its charges aren't in cash flow yet. Set one on the Debts page.
+                    </div>
+                }
+                <p class="text-muted small mb-0 mt-2">
+                    The charges don't change the balance or payoff projection above. The balance includes them once you update it
+                    from your statement. Payoff dates assume the statement closes @Debt.StatementToDueDays days before the due date.
+                </p>
+            }
+        </div></div>
+    }
+
     @* ── Cash-flow entries for this debt ── *@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <h5 class="mb-0">Payments in cash flow</h5>
@@ -255,6 +389,9 @@ else
     private Dictionary<int, string> _accounts = [];
     private List<CashFlowTransaction> _entries = [];
     private HashSet<int> _duplicates = [];
+    private List<Bill> _cardBills = [];
+    private List<(DateOnly Date, Bill Bill)> _upcomingCharges = [];
+    private const int UpcomingDays = 60;
 
     protected override async Task OnInitializedAsync()
     {
@@ -285,6 +422,18 @@ else
         _entries = (await CashFlowRepo.GetForSourceAsync(_debt.Id, _userId, TransactionCategory.DebtPayment))
             .Where(t => t.IsProjected)
             .OrderBy(t => t.TransactionDate).ThenBy(t => t.Id)
+            .ToList();
+
+        // Active bills charged to this card, and their scheduled charges over the next couple of months.
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        _cardBills = (await BillRepo.GetAllAsync(_userId, activeOnly: true))
+            .Where(b => b.DebtId == _debt.Id)
+            .OrderBy(b => b.UpcomingDueDate(today)).ThenBy(b => b.Name)
+            .ToList();
+        _upcomingCharges = _cardBills
+            .SelectMany(b => BillProjection.GetOccurrenceDates(b, b.UpcomingDueDate(today), today.AddDays(UpcomingDays))
+                .Select(date => (Date: date, Bill: b)))
+            .OrderBy(x => x.Date).ThenBy(x => x.Bill.Name)
             .ToList();
 
         // A debt is paid once a month, so two pending payments within half a month of each other are suspect.
@@ -325,6 +474,14 @@ else
         await LoadAsync();
         _busy = false;
     }
+
+    private static string FrequencyLabel(BillFrequency f) => f switch
+    {
+        BillFrequency.BiWeekly   => "Every 2 weeks",
+        BillFrequency.BiMonthly  => "Every 2 months",
+        BillFrequency.SemiAnnual => "Semi-annual",
+        _                        => f.ToString()
+    };
 
     private static string DebtTypeLabel(DebtType t) => t switch
     {
