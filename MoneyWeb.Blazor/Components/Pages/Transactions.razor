@@ -468,6 +468,7 @@ else
             (TransactionCategory.DebtPayment, int id)           => $"/debts/{Sqids.Encode(id)}",
             (TransactionCategory.LoanRepaymentReceived, int id) => $"/loans/{Sqids.Encode(id)}",
             (TransactionCategory.Bill, _) when t.ReferenceId.HasValue || t.BillOccurrenceId.HasValue => "/bills",
+            (TransactionCategory.CardCharge, not null)          => "/bills",
             (TransactionCategory.Income, not null)              => "/income",
             _                                                   => null
         };
@@ -606,8 +607,11 @@ else
 
     private async Task SkipTransaction(CashFlowTransaction t)
     {
+        // A card payoff that's skipped isn't regenerated; the charge itself stays recorded on the bill.
+        if (t.Category == TransactionCategory.CardCharge && t.ReferenceId is { } cardBillId)
+            await BillRepo.SetCardPaidThroughAsync(cardBillId, _userId, t.TransactionDate);
         // Skipping a bill CF transaction also removes the corresponding open bill occurrence
-        if (t.Category == TransactionCategory.Bill && t.BillOccurrenceId is { } occId)
+        else if (t.Category == TransactionCategory.Bill && t.BillOccurrenceId is { } occId)
             await BillRepo.DeleteOccurrenceAsync(occId, _userId);
         else if (t.Category == TransactionCategory.Bill && t.ReferenceId.HasValue)
             await BillRepo.DeleteOccurrenceByBillAndPayDateAsync(t.ReferenceId.Value, _userId, t.TransactionDate);
@@ -648,6 +652,16 @@ else
         if (_confirmIsClearing && tx.Category == TransactionCategory.DebtPayment && tx.ReferenceId.HasValue)
         {
             await DebtProjectionSvc.ClearPaymentAsync(tx, _userId);
+            CancelConfirm();
+            await LoadAsync();
+            return;
+        }
+        // Paying off a bill charged to a card: the charge already happened, so no occurrence is recorded — just remember
+        // this due date is done so it isn't generated again.
+        if (tx.Category == TransactionCategory.CardCharge && tx.ReferenceId is { } cardBillId)
+        {
+            await BillRepo.SetCardPaidThroughAsync(cardBillId, _userId, tx.TransactionDate);
+            await CashFlowRepo.DeleteAsync(tx.Id, _userId);
             CancelConfirm();
             await LoadAsync();
             return;

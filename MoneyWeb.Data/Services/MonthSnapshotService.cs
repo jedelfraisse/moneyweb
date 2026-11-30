@@ -141,6 +141,7 @@ public class MonthSnapshotService(
         var outgoing = new List<MonthItem>();
         outgoing.AddRange(await BuildBillsAsync(userId, today, monthStart, monthEnd));
         outgoing.AddRange(await BuildDebtsAsync(userId, today, monthStart, monthEnd, allPending));
+        outgoing.AddRange(BuildCardPayoffs(today, monthEnd, allPending));
         var incoming = await BuildIncomeAsync(userId, today, monthStart, monthEnd);
 
         // Match items to pending entries. Still-to-go/come items first, so an entry goes to the payment it
@@ -207,8 +208,8 @@ public class MonthSnapshotService(
     private async Task<List<MonthItem>> BuildBillsAsync(int userId, DateOnly today, DateOnly monthStart, DateOnly monthEnd)
     {
         var items = new List<MonthItem>();
-        // Bills charged to a card don't touch checking/savings this month — the card's payment does, and it's counted
-        // with the debts — so they're left out rather than counted twice.
+        // Bills charged to a card don't leave checking/savings on their own dates: their payoff on the card's due
+        // date does (BuildCardPayoffs), so their schedules are left out here rather than counted twice.
         var allBills = (await billRepo.GetAllAsync(userId, activeOnly: false)).ToList();
         var cardBillIds = allBills.Where(b => b.IsChargedToCard).Select(b => b.Id).ToHashSet();
         var bills = allBills.Where(b => b.IsActive && !b.IsChargedToCard).ToList();
@@ -258,6 +259,16 @@ public class MonthSnapshotService(
 
         return items;
     }
+
+    /// <summary>Bills charged to a card, paid off from the bank on the card's due date — pending entries through month
+    /// end, including any left over from earlier months.</summary>
+    private static IEnumerable<MonthItem> BuildCardPayoffs(DateOnly today, DateOnly monthEnd, IEnumerable<CashFlowTransaction> cashFlow) =>
+        cashFlow
+            .Where(t => t.Category == TransactionCategory.CardCharge && t.TransactionDate <= monthEnd)
+            .Select(t => new MonthItem(MonthItemKind.Bill, t.Description.StartsWith("Bill: ") ? t.Description[6..] : t.Description,
+                t.TransactionDate, -t.Amount,
+                t.IsSubmitted ? MonthItemStatus.Submitted : t.TransactionDate < today ? MonthItemStatus.Overdue : MonthItemStatus.Upcoming,
+                SourceId: t.ReferenceId, CashFlowId: t.Id));
 
     private static MonthItem FromOccurrence(BillOccurrence o, DateOnly today)
     {
