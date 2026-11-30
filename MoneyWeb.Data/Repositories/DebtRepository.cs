@@ -38,12 +38,12 @@ public class DebtRepository(string connectionString) : IDebtRepository
             INSERT INTO Debts (UserId, GroupId, GroupSortOrder, BankAccountId, Name, Lender, DebtType, Balance, CreditLimit, InterestRate, MinimumPayment,
                                IsFixedPayment, PaymentDayOfMonth, LastPaymentDate, PaymentMethod, PayoffDate, IsActive,
                                PromoInterestRate, PromoExpirationDate, PromoStartDate, PromoOriginalBalance, PromoExpirationBehavior,
-                               PayOffChargesMonthly, CreatedAt, UpdatedAt)
+                               PayOffChargesMonthly, PaymentFlexibility, AcceptedExtraPayments, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES (@UserId, @GroupId, @GroupSortOrder, @BankAccountId, @Name, @Lender, @DebtType, @Balance, @CreditLimit, @InterestRate, @MinimumPayment,
                     @IsFixedPayment, @PaymentDayOfMonth, @LastPaymentDate, @PaymentMethod, @PayoffDate, @IsActive,
                     @PromoInterestRate, @PromoExpirationDate, @PromoStartDate, @PromoOriginalBalance, @PromoExpirationBehavior,
-                    @PayOffChargesMonthly, GETUTCDATE(), GETUTCDATE())
+                    @PayOffChargesMonthly, @PaymentFlexibility, @AcceptedExtraPayments, GETUTCDATE(), GETUTCDATE())
             """;
         return await conn.ExecuteScalarAsync<int>(sql, debt);
     }
@@ -64,6 +64,7 @@ public class DebtRepository(string connectionString) : IDebtRepository
                 PromoStartDate = @PromoStartDate, PromoOriginalBalance = @PromoOriginalBalance,
                 PromoExpirationBehavior = @PromoExpirationBehavior,
                 PayOffChargesMonthly = @PayOffChargesMonthly,
+                PaymentFlexibility = @PaymentFlexibility, AcceptedExtraPayments = @AcceptedExtraPayments,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """;
@@ -80,6 +81,14 @@ public class DebtRepository(string connectionString) : IDebtRepository
             UPDATE Bills SET DebtId = NULL, CardChargesFrom = NULL, CardPaidThrough = NULL WHERE DebtId = @Id AND UserId = @UserId;
             DELETE FROM Debts WHERE Id = @Id AND UserId = @UserId;
             """, new { Id = id, UserId = userId });
+    }
+
+    public async Task ReduceBalanceAsync(int id, int userId, decimal amount)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync(
+            "UPDATE Debts SET Balance = CASE WHEN Balance > @Amount THEN Balance - @Amount ELSE 0 END, UpdatedAt = GETUTCDATE() WHERE Id = @Id AND UserId = @UserId",
+            new { Id = id, UserId = userId, Amount = amount });
     }
 
     public async Task UpdateLastPaymentAsync(int id, int userId, DateOnly paymentDate)

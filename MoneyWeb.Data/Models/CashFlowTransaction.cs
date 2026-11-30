@@ -17,6 +17,7 @@ public class CashFlowTransaction
     public bool IsManualOverride { get; set; }      // user customised this date — skip on auto-regen
     public bool IsAutoDraft { get; set; }           // vendor pulls automatically; date is fixed
     public bool IsExtraPayment { get; set; }        // debt payment on top of the monthly one, not in place of it
+    public ExtraPaymentKind? ExtraPaymentKind { get; set; } // what an extra payment goes toward (principal, escrow, other)
     public PayoffStrategy? GeneratedByStrategy { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

@@ -111,6 +111,20 @@ else
                         }
                         else { <span class="text-warning-emphasis">No bank account, so not in cash flow</span> }
                     </dd>
+                    <dt class="col-5 fw-normal text-muted">How it can be paid</dt>
+                    <dd class="col-7">
+                        @(d.PaymentFlexibility == PaymentFlexibility.PartsEarly ? "In parts, early" : "Full payment on the due date")
+                    </dd>
+                    <dt class="col-5 fw-normal text-muted">Extra payments</dt>
+                    <dd class="col-7">
+                        @if (d.IsFixedPayment || d.AcceptedExtraPayments == ExtraPaymentKinds.None) { <span>Not accepted (fixed payment)</span> }
+                        else
+                        {
+                            @string.Join(", ", new[] {
+                                d.AcceptedExtraPayments.HasFlag(ExtraPaymentKinds.Principal) ? "principal only" : null,
+                                d.AcceptedExtraPayments.HasFlag(ExtraPaymentKinds.Escrow) ? "escrow" : null }.Where(x => x is not null))
+                        }
+                    </dd>
                     <dt class="col-5 fw-normal text-muted">Group</dt>
                     <dd class="col-7">@(_group is null ? "None (minimum payments)" : $"{_group.Name} · {_group.Strategy} · {_group.MonthlyBudget:C}/mo")</dd>
                     @if (_plan is not null)

@@ -49,6 +49,7 @@ public class DebtGroupRepository(string connectionString) : IDebtGroupRepository
                    d.PaymentDayOfMonth, d.LastPaymentDate, d.PaymentMethod,
                    d.PayoffDate, d.IsActive,
                    d.PromoInterestRate, d.PromoExpirationDate, d.PromoStartDate, d.PromoOriginalBalance, d.PromoExpirationBehavior,
+                   d.PayOffChargesMonthly, d.PaymentFlexibility, d.AcceptedExtraPayments,
                    d.CreatedAt, d.UpdatedAt
             FROM DebtGroups g
             LEFT JOIN BankAccounts ba ON ba.Id = g.BankAccountId

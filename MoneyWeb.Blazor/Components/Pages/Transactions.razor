@@ -231,7 +231,7 @@ else
                                     }
                                     else if (t.IsManualOverride && t.Category == TransactionCategory.DebtPayment)
                                     {
-                                        <span class="badge bg-warning text-dark">⏳ Pending @(t.IsExtraPayment ? "Extra " : "")Payment</span>
+                                        <span class="badge bg-warning text-dark">⏳ Pending @(t.IsExtraPayment ? t.ExtraPaymentKind switch { ExtraPaymentKind.Escrow => "Escrow ", ExtraPaymentKind.Other => "Extra ", _ => "Extra Principal " } : "")Payment</span>
                                     }
                                     else if (t.IsManualOverride)
                                     {

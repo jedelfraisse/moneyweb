@@ -437,6 +437,18 @@ else
                             </select>
                         </div>
                         <div class="col-md-8">
+                            <label class="form-label">How it can be paid</label>
+                            <select class="form-select" @bind="_editing.PaymentFlexibility">
+                                <option value="@PaymentFlexibility.FullOnDueDate">Full amount on the due date</option>
+                                <option value="@PaymentFlexibility.PartsEarly">Can pay in parts, early</option>
+                            </select>
+                            <div class="form-text">
+                                @(_editing.PaymentFlexibility == PaymentFlexibility.PartsEarly
+                                    ? "Each paycheck can pay a share of it before it's due."
+                                    : "Each paycheck sets a share aside; it's paid in full on the due date.")
+                            </div>
+                        </div>
+                        <div class="col-md-8">
                             <label class="form-label">Payment Account <span class="text-muted">(optional)</span></label>
                             <select class="form-select" @bind="_paymentAccountStr">
                                 <option value="">— None —</option>
@@ -815,7 +827,7 @@ else
         {
             Id = bill.Id, UserId = bill.UserId, Name = bill.Name, Amount = bill.Amount,
             Frequency = bill.Frequency, DayDue = bill.DayDue, AnnualMonth = bill.AnnualMonth,
-            Category = bill.Category, PaymentMethod = bill.PaymentMethod,
+            Category = bill.Category, PaymentMethod = bill.PaymentMethod, PaymentFlexibility = bill.PaymentFlexibility,
             BankAccountId = bill.BankAccountId, DebtId = bill.DebtId, Notes = bill.Notes, IsActive = bill.IsActive,
             CardChargesFrom = bill.CardChargesFrom, CardPaidThrough = bill.CardPaidThrough,
             LastOccurrenceDueDate = bill.LastOccurrenceDueDate

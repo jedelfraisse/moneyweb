@@ -11,6 +11,7 @@ public class Bill
     public int? AnnualMonth { get; set; }                   // 1–12; only used when Frequency = Annual
     public BillCategory Category { get; set; }
     public DebtPaymentMethod PaymentMethod { get; set; } = DebtPaymentMethod.Manual;
+    public PaymentFlexibility PaymentFlexibility { get; set; } = PaymentFlexibility.FullOnDueDate;
     public int? BankAccountId { get; set; }
     public int? DebtId { get; set; }                       // credit card / line of credit it's charged to, instead of a bank account
     public DateOnly? CardChargesFrom { get; set; }         // first charge date that's on the card (set when linked to it)
