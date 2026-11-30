@@ -229,15 +229,16 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
             INSERT INTO CashFlowTransactions
                 (UserId, BankAccountId, TransactionDate, Description, Amount, Category,
                  ReferenceId, DebtGroupId, BillOccurrenceId, IsProjected, IsManualOverride, IsAutoDraft, IsSubmitted,
-                 GeneratedByStrategy, CreatedAt, UpdatedAt)
+                 IsExtraPayment, GeneratedByStrategy, CreatedAt, UpdatedAt)
             VALUES
                 (@UserId, @BankAccountId, @TransactionDate, @Description, @Amount, @Category,
                  @ReferenceId, NULL, @BillOccurrenceId, 1, 1, @IsAutoDraft, @IsSubmitted,
-                 NULL, GETUTCDATE(), GETUTCDATE())
+                 @IsExtraPayment, NULL, GETUTCDATE(), GETUTCDATE())
             """, new
         {
             t.UserId, t.BankAccountId, t.TransactionDate, t.Description,
-            t.Amount, Category = (int)t.Category, t.ReferenceId, t.BillOccurrenceId, t.IsAutoDraft, t.IsSubmitted
+            t.Amount, Category = (int)t.Category, t.ReferenceId, t.BillOccurrenceId, t.IsAutoDraft, t.IsSubmitted,
+            t.IsExtraPayment
         });
     }
 
