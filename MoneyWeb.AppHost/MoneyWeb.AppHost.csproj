@@ -5,7 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Aspire.Hosting.AppHost" Version="13.6.5" />
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" />
     <PackageReference Include="Aspire.Hosting.SqlServer" Version="13.6.5" />
     <!-- Pinned past GHSA-qhrr-8q5h-9q3h; pulled in transitively by Aspire. Remove once Aspire ships >= 2.5.303. -->
     <PackageReference Include="MessagePack" Version="2.5.307" />
