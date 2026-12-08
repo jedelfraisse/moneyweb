@@ -470,23 +470,27 @@ public class PaycheckPlanService(
         return end < today ? today : end;
     }
 
-    /// <summary>Paychecks the plan counts on per month: weekly 4, bi-weekly 2, semi-monthly 2, monthly 1.</summary>
+    /// <summary>Paychecks the plan counts on per month: weekly 4, bi-weekly 2, semi-monthly 2, monthly 1, yearly none
+    /// (a yearly check is extra).</summary>
     public static int PlannedPaychecksPerMonth(IncomeFrequency f) => f switch
     {
         IncomeFrequency.Weekly      => 4,
         IncomeFrequency.BiWeekly    => 2,
         IncomeFrequency.SemiMonthly => 2,
+        IncomeFrequency.Yearly      => 0,
         _                           => 1
     };
 
     public static decimal PlannedMonthlyIncome(IEnumerable<Income> incomes) =>
         incomes.Sum(i => i.EstimatedAmount * PlannedPaychecksPerMonth(i.Frequency));
 
-    /// <summary>A weekly or bi-weekly paycheck beyond the month's regular count — the 5th Friday, the 3rd bi-weekly payday.</summary>
+    /// <summary>A weekly or bi-weekly paycheck beyond the month's regular count — the 5th Friday, the 3rd bi-weekly
+    /// payday — or any yearly one, like a bonus.</summary>
     public static bool IsExtraPaycheck(IncomeFrequency f, DateOnly date) => f switch
     {
         IncomeFrequency.Weekly   => (date.Day - 1) / 7 + 1 > 4,
         IncomeFrequency.BiWeekly => (date.Day - 1) / 14 + 1 > 2,
+        IncomeFrequency.Yearly   => true,
         _                        => false
     };
 

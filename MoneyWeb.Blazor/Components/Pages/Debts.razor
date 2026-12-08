@@ -872,7 +872,7 @@ else
                         <label class="form-label">How it can be paid</label>
                         <select class="form-select" @bind="_editingDebt.PaymentFlexibility">
                             <option value="@PaymentFlexibility.FullOnDueDate">Full payment on the due date</option>
-                            <option value="@PaymentFlexibility.PartsEarly">Can pay in parts, early (e.g. half each paycheck)</option>
+                            <option value="@PaymentFlexibility.PartsEarly">Can pay in parts, early (e.g. half each check)</option>
                         </select>
                         <div class="form-text">Check with the lender: some hold partial payments until the full amount arrives.</div>
                     </div>
@@ -882,9 +882,9 @@ else
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" id="chkPerPaycheck" checked="@_perPaycheckOn"
                                        @onchange="e => TogglePerPaycheck(e.Value is true)" />
-                                <label class="form-check-label" for="chkPerPaycheck">Pay per paycheck instead of monthly</label>
-                                <PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Pay per paycheck"
-                                                 Content="Pay a set amount on every paycheck of one income, straight from the account it lands in, instead of one monthly payment. Paying more often, and more, than the monthly payment pays the debt off sooner. Check how the lender applies early or partial payments."
+                                <label class="form-check-label" for="chkPerPaycheck">Pay per check instead of monthly</label>
+                                <PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Pay per check"
+                                                 Content="Pay a set amount on every check of one income, straight from the account it lands in, instead of one monthly payment. Paying more often, and more, than the monthly payment pays the debt off sooner. Check how the lender applies early or partial payments."
                                                  HelpSlug="paycheck-plan-and-set-aside-account#paying-a-debt-every-paycheck" />
                             </div>
                             @if (_perPaycheckOn)
@@ -899,10 +899,10 @@ else
                                     <div class="col-sm-7">
                                         <select class="form-select form-select-sm" value="@(_editingDebt.PerPaycheckIncomeId?.ToString() ?? "")"
                                                 @onchange="e => _editingDebt.PerPaycheckIncomeId = int.TryParse(e.Value?.ToString(), out var iid) ? iid : null">
-                                            <option value="">Every paycheck of…</option>
-                                            @foreach (var income in _incomes)
+                                            <option value="">Every check of…</option>
+                                            @foreach (var income in _incomes.Where(i => i.Frequency != IncomeFrequency.Yearly))
                                             {
-                                                <option value="@income.Id">Every @income.Name paycheck</option>
+                                                <option value="@income.Id">Every check from @income.Name</option>
                                             }
                                         </select>
                                     </div>
@@ -1044,7 +1044,7 @@ else
                         @if (PerPaycheckAccount() is { } payFrom)
                         {
                             <input class="form-control" value="@payFrom.Name (@payFrom.AccountType)" disabled />
-                            <div class="form-text">Paid from where the @PerPaycheckIncome!.Name paycheck is deposited. Change it on the Income page.</div>
+                            <div class="form-text">Paid from where checks from @PerPaycheckIncome!.Name are deposited. Change it on the Income page.</div>
                         }
                         else
                         {
@@ -1429,7 +1429,7 @@ else
     private List<MoneyWeb.Data.Models.Income> _incomes = [];
     private List<PaidFromIncome> _paidFromAll = [];
     private HashSet<int> _paidFrom = [];   // incomes chosen for the debt being edited
-    private bool _perPaycheckOn;           // paying a set amount every paycheck of one income
+    private bool _perPaycheckOn;           // paying a set amount every check of one income
 
     private void TogglePerPaycheck(bool on)
     {
@@ -1439,19 +1439,19 @@ else
 
     private static int PaychecksPerYear(IncomeFrequency f) => f switch
     {
-        IncomeFrequency.Weekly => 52, IncomeFrequency.BiWeekly => 26, IncomeFrequency.SemiMonthly => 24, _ => 12
+        IncomeFrequency.Weekly => 52, IncomeFrequency.BiWeekly => 26, IncomeFrequency.SemiMonthly => 24, IncomeFrequency.Yearly => 1, _ => 12
     };
 
     private MoneyWeb.Data.Models.Income? PerPaycheckIncome => _incomes.FirstOrDefault(i => i.Id == _editingDebt.PerPaycheckIncomeId);
 
-    /// <summary>Paid per paycheck (and not grouped): the account the income is deposited to pays it, whatever the
+    /// <summary>Paid per check (and not grouped): the account the income is deposited to pays it, whatever the
     /// debt's own account was. Null when that doesn't apply or the income has no account.</summary>
     private BankAccount? PerPaycheckAccount() =>
         _perPaycheckOn && string.IsNullOrEmpty(_groupIdStr) && PerPaycheckIncome?.BankAccountId is int id
             ? _bankAccounts.FirstOrDefault(a => a.Id == id)
             : null;
 
-    /// <summary>What to do about a past-due amount: when a debt paid per paycheck catches up, or a nudge to pay it
+    /// <summary>What to do about a past-due amount: when a debt paid per check catches up, or a nudge to pay it
     /// first or call the lender.</summary>
     private string? PastDueAdvice() => PastDueAdvice(_editingDebt, _perPaycheckOn && string.IsNullOrEmpty(_groupIdStr) ? PerPaycheckIncome : null);
 
@@ -1460,8 +1460,8 @@ else
         if (!debt.IsPastDue) return null;
         if (perPaycheckIncome is not null && debt.PerPaycheckAmount is > 0)
             return MoneyWeb.Data.Services.DebtProjectionService.CaughtUpBy(debt, perPaycheckIncome, _today) is { } caughtUp
-                ? $"Paying {debt.PerPaycheckAmount.Value:C} every {perPaycheckIncome.Name} paycheck, you're caught up about {caughtUp:MMM d, yyyy}. After that the extra goes to principal."
-                : $"{debt.PerPaycheckAmount.Value:C} every {perPaycheckIncome.Name} paycheck doesn't catch this up. Pay more, or call the lender about a payment arrangement.";
+                ? $"Paying {debt.PerPaycheckAmount.Value:C} every check from {perPaycheckIncome.Name}, you're caught up about {caughtUp:MMM d, yyyy}. After that the extra goes to principal."
+                : $"{debt.PerPaycheckAmount.Value:C} every check from {perPaycheckIncome.Name} doesn't catch this up. Pay more, or call the lender about a payment arrangement.";
         return "Pay this as soon as you can, before extra payments on any other debt. If you can't, call the lender about a payment arrangement.";
     }
 
@@ -1469,7 +1469,7 @@ else
     private string? PastDueAdviceFor(Debt debt) =>
         PastDueAdvice(debt, debt.PaysPerPaycheck ? _incomes.FirstOrDefault(i => i.Id == debt.PerPaycheckIncomeId) : null);
 
-    /// <summary>"$250 × 26 paychecks = $6,500 a year, about $541.67 a month — $1,945.16 a year more than the monthly payment."</summary>
+    /// <summary>"$250 × 26 checks = $6,500 a year, about $541.67 a month — $1,945.16 a year more than the monthly payment."</summary>
     private string? PerPaycheckSummary()
     {
         if (_editingDebt.PerPaycheckAmount is not > 0 || PerPaycheckIncome is not { } income) return null;
@@ -1477,7 +1477,7 @@ else
         var yearly = _editingDebt.PerPaycheckAmount.Value * perYear;
         var regular = _editingDebt.MinimumPayment * 12;
         var more = yearly - regular;
-        var text = $"{_editingDebt.PerPaycheckAmount.Value:C} × {perYear} paychecks = {yearly:C} a year, about {yearly / 12:C} a month"
+        var text = $"{_editingDebt.PerPaycheckAmount.Value:C} × {perYear} checks = {yearly:C} a year, about {yearly / 12:C} a month"
                    + (_editingDebt.MinimumPayment > 0 && more > 0 ? $": {more:C} a year more than the monthly payment, toward principal." : ".");
         if (_editingDebt.Balance > 0)
         {
@@ -1492,14 +1492,14 @@ else
         return text;
     }
 
-    /// <summary>Warns when the regular paychecks in a month don't add up to the monthly payment.</summary>
+    /// <summary>Warns when the regular checks in a month don't add up to the monthly payment.</summary>
     private string? PerPaycheckWarning()
     {
         if (_editingDebt.PerPaycheckAmount is not > 0 || PerPaycheckIncome is not { } income || _editingDebt.MinimumPayment <= 0) return null;
         var regular = MoneyWeb.Data.Services.PaycheckPlanService.PlannedPaychecksPerMonth(income.Frequency);
         var monthly = _editingDebt.PerPaycheckAmount.Value * regular;
         return monthly < _editingDebt.MinimumPayment
-            ? $"In a month with {regular} paycheck{(regular == 1 ? "" : "s")} that's {monthly:C}, less than the {_editingDebt.MinimumPayment:C} monthly payment."
+            ? $"In a month with {regular} check{(regular == 1 ? "" : "s")} that's {monthly:C}, less than the {_editingDebt.MinimumPayment:C} monthly payment."
             : null;
     }
     private Dictionary<int, DebtPayoffResult> _payoffResults = [];
@@ -1890,8 +1890,8 @@ else
         _editingDebt.GroupId = int.TryParse(_groupIdStr, out var gid) ? gid : null;
         if (_perPaycheckOn && _editingDebt.GroupId is null)
         {
-            if (_editingDebt.PerPaycheckAmount is not > 0) { _debtError = "Enter the amount to pay each paycheck."; return; }
-            if (PerPaycheckIncome is null) { _debtError = "Choose whose paychecks pay it."; return; }
+            if (_editingDebt.PerPaycheckAmount is not > 0) { _debtError = "Enter the amount to pay each check."; return; }
+            if (PerPaycheckIncome is null) { _debtError = "Choose whose checks pay it."; return; }
         }
         else
         {

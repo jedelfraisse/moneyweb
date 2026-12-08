@@ -360,7 +360,8 @@ public class MonthSnapshotService(
                : new DateOnly(d.AddMonths(-1).Year, d.AddMonths(-1).Month, 15))
             : (d.Day < 15 ? new DateOnly(d.Year, d.Month, 15)
                : new DateOnly(d.AddMonths(1).Year, d.AddMonths(1).Month, 1)),
-        _                           => d.AddMonths(back ? -1 : 1)
+        IncomeFrequency.Yearly      => d.AddYears(back ? -1 : 1),
+        _                          => d.AddMonths(back ? -1 : 1)
     };
 }
 
