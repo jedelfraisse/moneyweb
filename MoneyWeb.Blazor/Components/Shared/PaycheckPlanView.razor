@@ -172,10 +172,22 @@ else
                             <div class="small text-muted mb-2">Covers @((a.ShareOfMonth * 100m).ToString("0.#"))% of the month's bills and debts.</div>
                             @foreach (var group in a.Lines.GroupBy(l => l.Obligation.Action))
                             {
-                                <div class="fw-semibold small mt-2">
-                                    @(group.Key == PlanAction.PayNow ? "Pay now" : "Set aside for the due date")
-                                    <span class="text-muted fw-normal">— @group.Sum(l => l.Amount).ToString("C")</span>
+                                var cardKey = $"{pay.Date:yyyyMMdd}|{pay.IncomeName}|{group.Key}";
+                                // The set-aside list can be long, so it starts folded; pay-now items always show.
+                                var showLines = group.Key == PlanAction.PayNow || _expanded.Contains(cardKey);
+                                <div class="fw-semibold small mt-2 d-flex justify-content-between align-items-baseline">
+                                    <span>
+                                        @(group.Key == PlanAction.PayNow ? "Pay now" : "Set aside for the due date")
+                                        <span class="text-muted fw-normal">— @group.Sum(l => l.Amount).ToString("C")</span>
+                                    </span>
+                                    @if (group.Key == PlanAction.SetAside)
+                                    {
+                                        <button class="btn btn-sm btn-link p-0 small" @onclick="() => Toggle(cardKey)">
+                                            @(showLines ? "Hide" : $"Show {group.Count()} item{(group.Count() == 1 ? "" : "s")}")
+                                        </button>
+                                    }
                                 </div>
+                                @if (!showLines) { continue; }
                                 <table class="table table-sm small mb-1">
                                     <tbody>
                                         @foreach (var line in group)
@@ -277,6 +289,12 @@ else
     [Parameter] public int Version { get; set; }
 
     private PaycheckPlan? _plan;
+    private readonly HashSet<string> _expanded = [];   // paycheck set-aside lists the user opened
+
+    private void Toggle(string key)
+    {
+        if (!_expanded.Remove(key)) _expanded.Add(key);
+    }
     private int _loadedVersion = -1;
 
     protected override async Task OnParametersSetAsync()

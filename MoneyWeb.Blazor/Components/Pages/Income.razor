@@ -65,9 +65,22 @@ else
                     <td>@FormatFrequency(income.Frequency)</td>
                     <td class="text-muted small">@(income.BankAccount?.Name ?? "—")</td>
                     <td class="text-end text-nowrap">
-                        <span class="@(income.NextPaymentDate <= DateOnly.FromDateTime(DateTime.Today.AddDays(7)) ? "text-danger fw-semibold" : "")">
+                        @{
+                            // Red only when a payday has passed without being confirmed; bold for one coming this week.
+                            var daysUntil = income.NextPaymentDate.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
+                        }
+                        <span class="@(daysUntil < 0 ? "text-danger fw-semibold" : daysUntil <= 7 ? "fw-semibold" : "")"
+                              title="@(daysUntil < 0 ? "This payday has passed but hasn't been confirmed as received" : "")">
                             @income.NextPaymentDate.ToString("MMM d, yyyy")
                         </span>
+                        @if (income.IsActive && daysUntil < 0)
+                        {
+                            <span class="small text-danger">(@(-daysUntil) day@(daysUntil == -1 ? "" : "s") ago)</span>
+                        }
+                        else if (income.IsActive && daysUntil <= 7)
+                        {
+                            <span class="small text-muted">(@(daysUntil == 0 ? "today" : daysUntil == 1 ? "tomorrow" : $"in {daysUntil} days"))</span>
+                        }
                         <button class="btn btn-sm btn-outline-success ms-1 px-1 py-0" title="Confirm received – advance to next period"
                                 @onclick="() => ConfirmReceived(income)">✓</button>
                     </td>
@@ -90,6 +103,11 @@ else
             </tr>
         </tfoot>
     </table>
+    <p class="small text-muted mb-0">
+        <strong>Next Payment:</strong> <strong>bold</strong> = coming in the next 7 days;
+        <span class="text-danger fw-semibold">red</span> = the payday has passed but hasn't been confirmed as received.
+        Click ✓ once the money is in your account to move it to the next payday.
+    </p>
 }
 
 @if (_sharedIncomes.Any())

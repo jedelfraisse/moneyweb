@@ -199,9 +199,11 @@ public class PaycheckPlanService(
                 debt.NextPaymentDate));
         }
 
+        // A sinking fund's contribution moves once a month in full, so like any full-amount item each paycheck sets
+        // its share aside. Only items marked "can pay in parts, early" are paid a share now.
         foreach (var fund in funds.Where(f => f.EffectiveMonthlyContribution > 0))
             result.Add(new Obligation(ObligationKind.SinkingFund, fund.Id, fund.Name, Math.Round(fund.EffectiveMonthlyContribution, 2),
-                PlanAction.PayNow, fund.NextDueDate));
+                PlanAction.SetAside, fund.NextDueDate));
 
         return result;
     }

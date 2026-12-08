@@ -123,4 +123,7 @@ public interface ICashFlowRepository
     /// <summary>Dry-run count for DeleteOrphanedProjectedTransactionsAsync — same criteria, no deletion.
     /// Lets the admin see what a cleanup run would affect before committing to it.</summary>
     Task<int> CountOrphanedProjectedTransactionsAsync();
+
+    /// <summary>Insert an entry back exactly as it was (undo of a clear/skip). Returns its new id.</summary>
+    Task<int> RestoreAsync(CashFlowTransaction t);
 }

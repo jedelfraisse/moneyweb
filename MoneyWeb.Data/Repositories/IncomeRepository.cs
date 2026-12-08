@@ -120,4 +120,14 @@ public class IncomeRepository(string connectionString) : IIncomeRepository
             """;
         return await conn.QueryAsync<Income>(sql, new { UserId = userId });
     }
+
+    public async Task RestoreNextPaymentAsync(int id, int userId, DateOnly expectedCurrent, DateOnly previous)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync(
+            """
+            UPDATE Income SET NextPaymentDate = @Previous, UpdatedAt = GETUTCDATE()
+            WHERE Id = @Id AND UserId = @UserId AND NextPaymentDate = @Expected
+            """, new { Id = id, UserId = userId, Expected = expectedCurrent, Previous = previous });
+    }
 }

@@ -18,4 +18,10 @@ public interface IDebtRepository
     Task<int> CreateFeeAsync(DebtFee fee);
     Task UpdateFeeAsync(DebtFee fee);
     Task DeleteFeeAsync(int id, int userId);
+
+    /// <summary>Undo: set LastPaymentDate back to <paramref name="previous"/>, only if it's still <paramref name="expectedCurrent"/>.</summary>
+    Task RestoreLastPaymentAsync(int id, int userId, DateOnly? expectedCurrent, DateOnly? previous);
+
+    /// <summary>Undo of a principal-only payment: add the amount back to the balance.</summary>
+    Task IncreaseBalanceAsync(int id, int userId, decimal amount);
 }

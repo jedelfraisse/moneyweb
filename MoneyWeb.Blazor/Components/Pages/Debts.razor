@@ -15,6 +15,7 @@
 @inject ICashFlowRepository CashFlowRepo
 @inject IShareRepository ShareRepo
 @inject IDebtProjectionService DebtProjectionSvc
+@inject ICashFlowActionService ActionSvc
 @inject IBillRepository BillRepo
 @inject IBillCashFlowSyncService BillSyncSvc
 @inject ISinkingFundProjectionService SinkingFundProjectionSvc
@@ -433,6 +434,16 @@ else
 @if (allDebts.Any())
 {
     <h2 class="h5 mt-4">Pending Payments</h2>
+    @if (_clearedPaymentText is not null)
+    {
+        <div class="alert alert-secondary d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 small">
+            <span>@_clearedPaymentText</span>
+            <span>
+                <button class="btn btn-sm btn-outline-dark me-1" @onclick="UndoClearedPaymentAsync">↶ Undo</button>
+                <button type="button" class="btn-close align-middle" aria-label="Dismiss" @onclick="() => { _clearedPaymentText = null; _clearedPaymentLogId = null; }"></button>
+            </span>
+        </div>
+    }
     @if (userPending.Any())
     {
         <table class="table table-sm table-hover">
@@ -1337,6 +1348,17 @@ else
     private CashFlowTransaction? _confirmingPendingPayment;
     private Debt? _confirmingPendingDebt;
     private CashFlowTransaction? _deletingPendingPayment;
+    private int? _clearedPaymentLogId;   // Undo for the pending payment just confirmed
+    private string? _clearedPaymentText;
+
+    private async Task UndoClearedPaymentAsync()
+    {
+        if (_clearedPaymentLogId is not { } id) return;
+        await ActionSvc.UndoAsync(id, _userId);
+        _clearedPaymentLogId = null;
+        _clearedPaymentText = null;
+        await LoadAsync();
+    }
 
     // Pay modal (records a pending payment — the monthly one or an extra one — on any debt)
     private bool _showSchedulePaymentModal;
@@ -2074,7 +2096,9 @@ else
     private async Task ConfirmPendingPaymentAsync()
     {
         if (_confirmingPendingPayment is null) return;
-        await DebtProjectionSvc.ClearPaymentAsync(_confirmingPendingPayment, _userId);
+        var cleared = _confirmingPendingPayment;
+        _clearedPaymentLogId = await ActionSvc.ClearAsync(cleared, _userId);
+        _clearedPaymentText = $"Cleared \"{cleared.Description}\" ({Math.Abs(cleared.Amount):C}).";
         _confirmingPendingPayment = null;
         _confirmingPendingDebt = null;
         await LoadAsync();
