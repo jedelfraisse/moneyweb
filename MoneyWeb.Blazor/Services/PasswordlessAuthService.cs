@@ -32,6 +32,9 @@ public class PasswordlessAuthService(
     {
         var email = Normalize(rawEmail);
         if (!IsValidEmail(email)) return new LoginRequestResult(false, null, "invalid_email");
+        // Demo profiles can't be signed into; only their admin opens them. (Their domain can't get mail anyway.)
+        if (email.EndsWith("@" + User.DemoEmailDomain, StringComparison.OrdinalIgnoreCase))
+            return new LoginRequestResult(false, null, "invalid_email");
 
         // Resend-spam guard only — not a security control. Each token is independently
         // protected by its own hash/expiry/attempt-count, so letting an older still-active

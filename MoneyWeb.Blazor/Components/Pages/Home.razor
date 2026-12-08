@@ -17,39 +17,96 @@
 
 <PageTitle>MoneyWeb</PageTitle>
 
-@* ── App description – visible to everyone ── *@
-<h1>MoneyWeb</h1>
-<p class="lead">
-    MoneyWeb is a household finance planner that ties income, bills, debts, sinking funds, and loans
-    together into one cash-flow picture — so you can see what's due, what's affordable, and what a payoff
-    strategy actually costs before you commit to it.
-</p>
-
 @{
-    // Shared template so the same Quick Links markup can be positioned above the dashboard
-    // (anonymous/pending users have no dashboard to show) or below it (approved users —
-    // dashboard is the primary view immediately after login, per issue #24).
+    // Quick links for signed-in users, below the dashboard (dashboard first after login, per issue #24). The main
+    // areas use the same one-line summaries as the home page and Help (SiteFeatures).
     RenderFragment quickLinks = @<text>
         <h2 class="h4">Quick links</h2>
-        <ul class="list-group mb-3">
-            <li class="list-group-item"><a href="/bank-accounts">Bank Accounts</a> — Track account balances and view transactions.</li>
-            <li class="list-group-item"><a href="/income">Income</a> — Manage recurring income sources and pay frequencies.</li>
-            <li class="list-group-item"><a href="/debts">Debts</a> — Track balances, APRs, and payoff plans.</li>
-            <li class="list-group-item"><a href="/bills">Bills</a> — Keep recurring monthly, quarterly, and annual expenses organized.</li>
-            <li class="list-group-item"><a href="/sinking-funds">Sinking Funds</a> — Plan and save for irregular future expenses.</li>
-            <li class="list-group-item"><a href="/loans">Loans</a> — Track money lent and incoming repayments.</li>
-            <li class="list-group-item"><a href="/family">Family</a> — Manage family members and shared planning views.</li>
-            <li class="list-group-item"><a href="/sharing">Sharing</a> — Invite and manage sharing permissions.</li>
-            <li class="list-group-item"><a href="/account">Account</a> — Update your profile and feature preferences.</li>
-            @if (_currentUser?.IsAdmin == true)
+        <div class="row g-2 mb-3">
+            @foreach (var f in SiteFeatures.Main)
             {
-                <li class="list-group-item"><a href="/admin/users">Admin Users</a> — Manage user access and approval.</li>
-                <li class="list-group-item"><a href="/admin/stats">Admin Stats</a> — View application usage and totals.</li>
-                <li class="list-group-item"><a href="/admin/maintenance">Admin Maintenance</a> — Run data cleanup utilities.</li>
+                <div class="col-md-6 col-xl-4">
+                    <a class="card h-100 text-decoration-none text-body feature-card" href="@f.Href">
+                        <div class="card-body d-flex gap-3 py-2">
+                            <i class="bi @f.Icon fs-4 text-primary" aria-hidden="true"></i>
+                            <div><div class="fw-semibold">@f.Name</div><div class="small text-muted">@f.Summary</div></div>
+                        </div>
+                    </a>
+                </div>
             }
-            <li class="list-group-item"><a href="/terms">Terms of Service</a> — Review terms and usage policies.</li>
-            <li class="list-group-item"><a href="/privacy">Privacy Policy</a> — Review data and privacy details.</li>
+        </div>
+        <ul class="list-inline small mb-3">
+            <li class="list-inline-item"><a href="/family">Family</a></li>
+            <li class="list-inline-item">·</li>
+            <li class="list-inline-item"><a href="/sharing">Sharing</a></li>
+            <li class="list-inline-item">·</li>
+            <li class="list-inline-item"><a href="/account">Account</a></li>
+            <li class="list-inline-item">·</li>
+            <li class="list-inline-item"><a href="/help">Help</a></li>
+            <li class="list-inline-item">·</li>
+            <li class="list-inline-item"><a href="/help/whats-new">What's new</a></li>
         </ul>
+    </text>;
+
+    // The public landing page body: how it works and what it does. Also shown while an account awaits approval.
+    RenderFragment landing = @<text>
+        <section class="my-5">
+            <h2 class="h4 text-center mb-4">How it works</h2>
+            <div class="row g-4 text-center">
+                <div class="col-md-4">
+                    <div class="landing-step">1</div>
+                    <h3 class="h6 fw-semibold">Add your income and bills</h3>
+                    <p class="small text-muted mb-0">Each income source and how often it pays, plus your bills, debts and what you're saving for.</p>
+                </div>
+                <div class="col-md-4">
+                    <div class="landing-step">2</div>
+                    <h3 class="h6 fw-semibold">Every check gets a job</h3>
+                    <p class="small text-muted mb-0">MoneyWeb splits everything between your checks, so no single payday has to carry the mortgage alone.</p>
+                </div>
+                <div class="col-md-4">
+                    <div class="landing-step">3</div>
+                    <h3 class="h6 fw-semibold">Spend what's safe</h3>
+                    <p class="small text-muted mb-0">See what's really yours to spend, checked against what's coming up, and put the extra toward debt.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="mb-5">
+            <h2 class="h4 text-center mb-4">What it does</h2>
+            <div class="row g-3">
+                @foreach (var f in SiteFeatures.Main)
+                {
+                    <div class="col-md-6 col-lg-4">
+                        <div class="card h-100 border-0 shadow-sm">
+                            <div class="card-body">
+                                <i class="bi @f.Icon fs-3 text-primary" aria-hidden="true"></i>
+                                <h3 class="h6 fw-semibold mt-2 mb-1">@f.Name</h3>
+                                <p class="small text-muted mb-0">@f.Summary</p>
+                            </div>
+                        </div>
+                    </div>
+                }
+                <div class="col-md-6 col-lg-4">
+                    <div class="card h-100 border-0 shadow-sm bg-primary-subtle">
+                        <div class="card-body">
+                            <i class="bi bi-stars fs-3 text-primary" aria-hidden="true"></i>
+                            <h3 class="h6 fw-semibold mt-2 mb-1">And more</h3>
+                            <p class="small mb-0">Sharing with someone you trust, a family piggy bank, and sign-in with no password.
+                                <a href="/help/whats-new">See everything, and what's planned →</a></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="mb-4 p-4 rounded-3 bg-body-tertiary text-center">
+            <h2 class="h5 fw-semibold">Built around a few simple habits</h2>
+            <div class="row g-3 mt-1 small">
+                <div class="col-md-4"><i class="bi bi-wallet2 text-success me-1"></i> Spend within what comes in</div>
+                <div class="col-md-4"><i class="bi bi-credit-card text-success me-1"></i> Pay card charges in full each month</div>
+                <div class="col-md-4"><i class="bi bi-arrow-down-circle text-success me-1"></i> Pay off debt faster: each payoff rolls into the next</div>
+            </div>
+        </section>
     </text>;
 }
 
@@ -59,18 +116,40 @@
 }
 else if (_currentUser is null)
 {
-    @* Not signed in *@
-    <p><em>MoneyWeb is currently invite-only. Access is granted by an administrator after your account is created.</em></p>
-    <p>
-        <a href="/login" class="btn btn-primary">Sign in to get started</a>
-    </p>
-    <hr />
-    @quickLinks
+    @* Not signed in: the landing page *@
+    <section class="landing-hero rounded-4 p-4 p-md-5 mb-4">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-7">
+                <h1 class="display-6 fw-bold mb-3">Know what's safe to spend, every payday.</h1>
+                <p class="fs-5 text-body-secondary mb-4">@SiteFeatures.WhatItIs</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="/login" class="btn btn-primary btn-lg">Sign in or ask for access</a>
+                    <a href="/help/whats-new" class="btn btn-outline-primary btn-lg">See what it does</a>
+                </div>
+                <p class="small text-muted mt-3 mb-0">MoneyWeb is invite-only for now: an administrator approves new accounts.</p>
+            </div>
+            <div class="col-lg-5">
+                <div class="card shadow-sm border-0 landing-sample" aria-label="Example of a payday in MoneyWeb">
+                    <div class="card-body">
+                        <div class="small text-muted">Example · Next check · Friday</div>
+                        <div class="fs-4 fw-bold mb-2">$2,150.00</div>
+                        <div class="d-flex justify-content-between small"><span>Rent share</span><span>−$690.00</span></div>
+                        <div class="d-flex justify-content-between small"><span>Car loan</span><span>−$182.50</span></div>
+                        <div class="d-flex justify-content-between small"><span>Set aside for insurance</span><span>−$60.00</span></div>
+                        <div class="d-flex justify-content-between small"><span>Groceries &amp; gas</span><span>−$420.00</span></div>
+                        <hr class="my-2" />
+                        <div class="d-flex justify-content-between fw-semibold text-success"><span>Safe to spend</span><span>$797.50</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+    @landing
 }
 else if (!_currentUser.IsApproved)
 {
     @* Signed in but awaiting approval *@
-    <p><em>MoneyWeb is currently invite-only. Access is granted by an administrator after your account is created.</em></p>
+    <h1 class="h3">Welcome to MoneyWeb</h1>
     <div class="alert alert-info">
         <strong>Access pending.</strong> Your account has been created and is awaiting administrator approval.
         You'll have full access once approved.
@@ -78,8 +157,13 @@ else if (!_currentUser.IsApproved)
         <a href="/account" class="btn btn-sm btn-outline-secondary me-2">View account status</a>
         <a href="/auth/logout" class="btn btn-sm btn-outline-secondary">Sign out</a>
     </div>
-    <hr />
-    @quickLinks
+    <AboutMoneyWeb Class="mb-2" />
+    @landing
+}
+else if (_currentUser.IsAdmin)
+{
+    @* Admin accounts support the site; they don't keep personal finances (open a demo for the money pages) *@
+    <AdminDashboard Admin="_currentUser" />
 }
 else
 {
@@ -501,7 +585,7 @@ else
     {
         _currentUser = await CurrentUserService.GetCurrentUserAsync();
 
-        if (_currentUser?.IsApproved == true)
+        if (_currentUser is { IsApproved: true, IsAdmin: false })
         {
             var debts = (await DebtRepository.GetAllAsync(_currentUser.Id, activeOnly: true)).ToList();
             _debtCount = debts.Count;

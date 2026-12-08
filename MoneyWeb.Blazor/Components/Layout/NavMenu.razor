@@ -11,7 +11,28 @@
         <div class="collapse navbar-collapse" id="main-nav-menu">
             <AuthorizeView>
                 <Authorized>
-                    @if (_isApproved)
+                    @if (_isAdmin)
+                    {
+                        @* Admin accounts only support the site: no money pages here (open a demo to see those) *@
+                        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                            <li class="nav-item">
+                                <NavLink class="nav-link" href="admin/users">⚙️ Users</NavLink>
+                            </li>
+                            <li class="nav-item">
+                                <NavLink class="nav-link" href="admin/sessions">🟢 Live</NavLink>
+                            </li>
+                            <li class="nav-item">
+                                <NavLink class="nav-link" href="admin/stats">📊 Stats</NavLink>
+                            </li>
+                            <li class="nav-item">
+                                <NavLink class="nav-link" href="admin/demos">🎭 Demos</NavLink>
+                            </li>
+                            <li class="nav-item">
+                                <NavLink class="nav-link" href="admin/maintenance">🧹 Maintenance</NavLink>
+                            </li>
+                        </ul>
+                    }
+                    else if (_isApproved)
                     {
                         <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                             <li class="nav-item">
@@ -53,18 +74,6 @@
                         </ul>
                     }
                     <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
-                        @if (_isAdmin)
-                        {
-                            <li class="nav-item">
-                                <NavLink class="nav-link" href="admin/users">⚙️ Users</NavLink>
-                            </li>
-                            <li class="nav-item">
-                                <NavLink class="nav-link" href="admin/stats">📊 Stats</NavLink>
-                            </li>
-                            <li class="nav-item">
-                                <NavLink class="nav-link" href="admin/maintenance">🧹 Maintenance</NavLink>
-                            </li>
-                        }
                         <li class="nav-item">
                             <NavLink class="nav-link" href="help">❓ Help</NavLink>
                         </li>
