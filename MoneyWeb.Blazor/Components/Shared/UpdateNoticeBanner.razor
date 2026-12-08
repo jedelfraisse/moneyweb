@@ -1,0 +1,56 @@
+@* Countdown banner shown on every open page when a deploy announces an update (POST /maintenance/update-notice).
+   Fixed to the top so it doesn't shift the layout. Rendered from MainLayout as its own interactive island, so it
+   updates live on every page. See docs/deploy/graceful-publish.md. *@
+@using MoneyWeb.Blazor.Services
+@implements IDisposable
+@inject UpdateNotice Notice
+
+@if (Notice.OfflineAt is { } at)
+{
+    var seconds = (int)Math.Ceiling((at - Notice.Now).TotalSeconds);
+    <div class="update-notice-banner" role="status" aria-live="polite">
+        @if (seconds > 0)
+        {
+            <text>MoneyWeb is being updated in @seconds second@(seconds == 1 ? "" : "s"). </text>
+        }
+        else
+        {
+            <text>MoneyWeb is being updated now. </text>
+        }
+        Finish what you're typing; the page will come back on its own in about a minute.
+    </div>
+}
+
+@code {
+    private Timer? _timer;
+
+    protected override void OnInitialized()
+    {
+        Notice.Changed += OnChanged;
+        SyncTimer();
+    }
+
+    private void OnChanged() => InvokeAsync(() =>
+    {
+        SyncTimer();
+        StateHasChanged();
+    });
+
+    // Tick once a second only while a notice is up; stop once it goes stale.
+    private void SyncTimer()
+    {
+        if (Notice.OfflineAt is not null)
+            _timer ??= new Timer(_ => OnChanged(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        else
+        {
+            _timer?.Dispose();
+            _timer = null;
+        }
+    }
+
+    public void Dispose()
+    {
+        Notice.Changed -= OnChanged;
+        _timer?.Dispose();
+    }
+}

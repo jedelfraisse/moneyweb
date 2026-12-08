@@ -287,3 +287,19 @@ h1:focus {
     max-width: min(480px, calc(100vw - 32px));
     max-height: 420px;
 }
+
+/* ---------- Graceful publish (docs/deploy/graceful-publish.md) ---------- */
+/* Update countdown banner: fixed, so it never shifts the layout. */
+.update-notice-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 2000;
+    padding: .75rem 1.25rem;
+    background: #ffc107;
+    color: #212529;
+    font-weight: 600;
+    text-align: center;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .15);
+}

@@ -61,6 +61,14 @@ builder.Services.AddSingleton(new SqidsEncoder<int>(new SqidsOptions
         ? sqidsMinLen : 5
 }));
 
+// Graceful publish: the deploy announces an update, open pages show a countdown, and the deploy waits only when
+// someone is connected. See docs/deploy/graceful-publish.md.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<UpdateNotice>();
+builder.Services.AddSingleton<ActiveCircuitTracker>();
+builder.Services.AddSingleton<UpdateNoticeGate>();
+builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, TrackingCircuitHandler>();
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -103,6 +111,30 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapAuthEndpoints();
+
+// The Aspire defaults map /health only in Development. The deploy needs it in production too: it polls /health after
+// the upload (which is also what starts the app under IIS and runs migrations), and so do the offline and reconnect
+// pages. It only says "OK" — no details.
+if (!app.Environment.IsDevelopment())
+    app.MapGet("/health", () => Results.Text("OK")).AllowAnonymous();
+
+// The deploy announces an update: every open page shows the countdown banner, and the reply is how many people have
+// the site open, so the deploy only waits out the warning when someone is here. The caller proves it has the FTP
+// login via UpdateNoticeGate; anyone else gets a 404. A plain number + CRLF so a script can read it.
+app.MapPost("/maintenance/update-notice", (HttpContext context, int? seconds, UpdateNoticeGate gate, UpdateNotice notice,
+    ActiveCircuitTracker tracker) =>
+{
+    if (!gate.TryConsume(context.Request.Headers[UpdateNoticeGate.HeaderName]))
+    {
+        // A bare 404, as if nothing were here (not re-run through the not-found page).
+        if (context.Features.Get<Microsoft.AspNetCore.Diagnostics.IStatusCodePagesFeature>() is { } pages) pages.Enabled = false;
+        return Results.NotFound();
+    }
+    var connected = tracker.ConnectedCount();
+    notice.Announce(UpdateNotice.WarningFor(connected, seconds ?? UpdateNotice.DefaultWarningSeconds));
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Text(connected + "\r\n", "text/plain");
+}).AllowAnonymous().DisableAntiforgery();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

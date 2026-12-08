@@ -12,6 +12,8 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      SITE_URL: https://money.delfraisse.com
 
     steps:
       - name: Checkout
@@ -36,6 +38,16 @@ jobs:
             -c Release \
             -o ./publish \
             --no-restore
+
+      # Countdown banner on every open page; waits WARN_SECONDS only if someone has the site open.
+      # Never fails the deploy. See docs/deploy/graceful-publish.md.
+      - name: Announce update
+        run: python3 .github/scripts/announce_update.py
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          WARN_SECONDS: 30
 
       - name: Put site offline
         run: |
@@ -115,3 +127,16 @@ jobs:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+
+      # Call /health until it answers 200. Under IIS the app only starts on its first request, so this is also what
+      # starts it and runs the migrations, instead of the first person to visit waiting for them.
+      - name: Health check
+        if: always()
+        run: |
+          for i in $(seq 1 24); do
+            if curl --silent --fail --max-time 30 "$SITE_URL/health" > /dev/null; then
+              echo "Site is up after $i check(s)."; exit 0
+            fi
+            echo "Not up yet ($i/24)..."; sleep 5
+          done
+          echo "Site didn't answer /health after 24 checks."; exit 2
