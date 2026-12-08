@@ -487,3 +487,6 @@ appsettings.Production.json
 FTPPublish/
 publish-test/
 publish/
+
+# Graceful publish: one-time token the deploy uploads to the content root
+update-notice.token
