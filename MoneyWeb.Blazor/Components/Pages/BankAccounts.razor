@@ -46,11 +46,11 @@ else
                         @acct.Name
                         @if (acct.IsSetAsideAccount)
                         {
-                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="Each paycheck moves its share of the big bills here">Set-aside for big bills</span>
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="Each check moves its share of the big bills here">Set-aside for big bills</span>
                         }
                         else if (acct.ReserveBigBillsHere)
                         {
-                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="Each paycheck reserves its share of the big bills here">Reserves big bills</span>
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="Each check reserves its share of the big bills here">Reserves big bills</span>
                         }
                     </td>
                     <td>@acct.AccountType</td>
@@ -183,11 +183,11 @@ else
                             <input class="form-check-input" type="checkbox" id="setAside" @bind="_editing.IsSetAsideAccount" />
                             <label class="form-check-label" for="setAside">Set-aside account for big bills</label>
                             <PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Why a separate account?"
-                                             Content="Money set aside for big bills still sits next to your spending money, so it looks spendable. Moving each paycheck's share to its own account on payday keeps it safe until the bill is due, and the bill is paid straight from there."
+                                             Content="Money set aside for big bills still sits next to your spending money, so it looks spendable. Moving each check's share to its own account on payday keeps it safe until the bill is due, and the bill is paid straight from there."
                                              HelpSlug="paycheck-plan-and-set-aside-account#the-set-aside-account" />
                             <div class="form-text">
-                                Pay your big bills (mortgage, insurance, car) from this account. On every payday, the paycheck plan
-                                moves that paycheck's share of them here, so the money isn't sitting with your spending money.
+                                Pay your big bills (mortgage, insurance, car) from this account. On every payday, the income plan
+                                moves that check's share of them here, so the money isn't sitting with your spending money.
                                 Its balance isn't counted as safe to spend. Choose this account as the payment account on each big bill or debt.
                             </div>
                         </div>
@@ -223,7 +223,7 @@ else
                             <input class="form-check-input" type="checkbox" id="reserveHere" @bind="_editing.ReserveBigBillsHere" />
                             <label class="form-check-label" for="reserveHere">Reserve big bills here</label>
                             <PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="No separate account?"
-                                             Content="Keep big-bill money in this account but show it as reserved. Each payday reserves that paycheck's share of the big bills paid from here, and paying a bill releases it. Only the rest counts as available or safe to spend."
+                                             Content="Keep big-bill money in this account but show it as reserved. Each payday reserves that check's share of the big bills paid from here, and paying a bill releases it. Only the rest counts as available or safe to spend."
                                              HelpSlug="paycheck-plan-and-set-aside-account#reserving-in-the-same-account" />
                             <div class="form-text">
                                 For when you don't have a separate set-aside account. Bills, debts and sinking funds paid from this account

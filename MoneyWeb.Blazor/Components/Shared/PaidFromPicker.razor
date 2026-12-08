@@ -1,12 +1,12 @@
-@* Which incomes pay a bill, debt or sinking fund in the paycheck plan. None ticked: every paycheck, shared by size. *@
+@* Which incomes pay a bill, debt or sinking fund in the income plan. None ticked: every check, shared by size. *@
 
 <label class="form-label mb-1">Paid from</label>
-<PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Which paychecks pay this?"
-                 Content="Normally every paycheck pays a share, by size. Tick one or more incomes to have only their paychecks cover this, shared between them by size: for example, a bill one of you always pays."
+<PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Which checks pay this?"
+                 Content="Normally every check pays a share, by size. Tick one or more incomes to have only their checks cover this, shared between them by size: for example, a bill one of you always pays."
                  HelpSlug="paycheck-plan-and-set-aside-account#sinking-funds-and-choosing-paychecks" />
 @if (Incomes.Count == 0)
 {
-    <div class="form-text">Every paycheck. Add income on the Income page to choose.</div>
+    <div class="form-text">Every check. Add income on the Income page to choose.</div>
 }
 else
 {
@@ -24,11 +24,11 @@ else
     <div class="form-text">
         @if (Selected.Count == 0 || !Incomes.Any(i => Selected.Contains(i.Id)))
         {
-            <span>None ticked: every paycheck pays a share, by size.</span>
+            <span>None ticked: every check pays a share, by size.</span>
         }
         else
         {
-            <span>Only @string.Join(" and ", Incomes.Where(i => Selected.Contains(i.Id)).Select(i => i.Name)) paychecks pay it, shared by size.</span>
+            <span>Only checks from @string.Join(" and ", Incomes.Where(i => Selected.Contains(i.Id)).Select(i => i.Name)) pay it, shared by size.</span>
         }
     </div>
 }

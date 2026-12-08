@@ -296,7 +296,7 @@ else
                                    checked="@_editing.SaveInSetAsideAccount" @onchange="e => ToggleSetAside(e.Value is true)" />
                             <label class="form-check-label" for="chkFundSetAside">Save it in the set-aside account</label>
                             <PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Saving in the set-aside account"
-                                             Content="Each paycheck moves its share of this fund to the set-aside account on payday, together with the big bills, instead of a separate transfer on the 1st. The money waits there until the payment is due."
+                                             Content="Each check moves its share of this fund to the set-aside account on payday, together with the big bills, instead of a separate transfer on the 1st. The money waits there until the payment is due."
                                              HelpSlug="paycheck-plan-and-set-aside-account#sinking-funds-and-choosing-paychecks" />
                             @if (_editing.SaveInSetAsideAccount && SetAsideAccounts.Count > 1)
                             {

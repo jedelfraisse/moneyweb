@@ -12,7 +12,10 @@ public enum IncomeFrequency
     Weekly = 0,
     BiWeekly = 1,
     SemiMonthly = 2,    // 1st and 15th
-    Monthly = 3
+    Monthly = 3,
+    /// <summary>Once a year, e.g. a bonus. The plan treats it like an extra paycheck: it carries no share of the
+    /// monthly bills (it would swamp them) and is free for debt, a sinking fund or a buffer.</summary>
+    Yearly = 4
 }
 
 public class Income
@@ -48,7 +51,8 @@ public class Income
             IncomeFrequency.BiWeekly    => NextPaymentDate.AddDays(14),
             IncomeFrequency.SemiMonthly => AdvanceSemiMonthly(),
             IncomeFrequency.Monthly     => NextPaymentDate.AddMonths(1),
-            _                           => NextPaymentDate.AddMonths(1)
+            IncomeFrequency.Yearly      => NextPaymentDate.AddYears(1),
+            _                          => NextPaymentDate.AddMonths(1)
         };
     }
 

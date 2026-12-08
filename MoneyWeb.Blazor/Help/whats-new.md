@@ -5,7 +5,7 @@ order: 1
 ---
 
 MoneyWeb is a household money planner. It's built to help you stop living paycheck to paycheck: see exactly what each
-paycheck has to cover, how much you can really spend, and how to get out of debt faster.
+check has to cover, how much you can really spend, and how to get out of debt faster.
 
 > **Early development.** MoneyWeb is still being built. We try hard to keep your data, but a change may occasionally
 > need a full reset without notice. Please don't rely on it as your only record of important financial information.
@@ -21,7 +21,7 @@ interest it earns, and set a **Keep at least** amount to be warned before the ba
 sinking funds between those income sources, so each check you get is dedicated to specific things, and every payday
 shows what it covers and what's left that's **safe to spend**. It can move money for big bills into a separate
 **set-aside account** (or keep it reserved in the same account), catch up when you're starting late, and warn you when
-a check can't cover what's due. See [Paycheck Plan and the set-aside account](/help/paycheck-plan-and-set-aside-account).
+a check can't cover what's due. See [Income Plan and the set-aside account](/help/paycheck-plan-and-set-aside-account).
 
 **[Bills](/bills).** Recurring bills (monthly, quarterly, yearly and more) and one-off bills, paid from a bank account
 or charged to a credit card. Choose which income sources pay each one. Open bills stay in cash flow until they're paid.
@@ -29,7 +29,7 @@ or charged to a credit card. Choose which income sources pay each one. Open bill
 **[Debts](/debts).** Credit cards, loans and lines of credit, with balances, rates, promo rates, fees and escrow.
 Group debts to pay them off while keeping the overall monthly payment the same: when one is paid off, its payment
 shifts to the others. Pick the order (highest rate first, smallest balance first, or your own) and see the payoff
-date and total interest. You can also pay a debt every paycheck instead of monthly, and track a past-due amount until
+date and total interest. You can also pay a debt every check instead of monthly, and track a past-due amount until
 you're caught up.
 
 **[Sinking funds](/sinking-funds).** Save a little at a time for something that comes once a year or less, like car
@@ -66,30 +66,34 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **The Paycheck Plan is now the Income Plan.** Not every income is a paycheck (bonuses, side work), so the plan
+  talks about income and checks.
+- **Yearly income,** like a bonus. It shows in cash flow on its date, and the plan treats it as an extra check: it
+  doesn't carry a share of your monthly bills, so it's free for debt, a sinking fund or a buffer.
 - **Plan has its own page.** The plan moved from Income to **[Plan](/plan)** in the menu; Income is now just your
   income sources. A short version stays on the dashboard.
 - **What's new** (this page), linked from the early-development bar at the top of every page.
 - **Past-due debts.** Enter the past-due amount from a statement. It's shown in red on Debts and the dashboard, and
-  for debts paid every paycheck you'll see about when you're caught up.
-- **Pay a debt every paycheck.** Pay a set amount on every paycheck of one income (for example $250 every two weeks)
-  instead of once a month, straight from the account that paycheck is deposited to. The form shows how much sooner
+  for debts paid every check you'll see about when you're caught up.
+- **Pay a debt every check.** Pay a set amount on every check of one income (for example $250 every two weeks)
+  instead of once a month, straight from the account that check is deposited to. The form shows how much sooner
   it's paid off and how much interest you save.
 - **Keep at least.** Set a minimum for a bank account. It's kept out of "safe to spend," and cash flow warns you before
   the balance would drop under it.
 - **Interest on accounts.** Record an account's APY to see the interest it earns each month in cash flow.
 - **Reserve big bills in the same account.** No separate set-aside account? The plan can keep that money reserved in
   your main account instead, so it isn't counted as spendable.
-- **Choose which paychecks pay a bill, debt or sinking fund.** Pick one or more incomes for each.
-- **Catching up and can't-cover warnings.** Starting late, the paychecks before a due date split what's left. If a
-  paycheck can't cover its share, it's flagged in red so you can make arrangements in time.
+- **Choose which checks pay a bill, debt or sinking fund.** Pick one or more incomes for each.
+- **Catching up and can't-cover warnings.** Starting late, the checks before a due date split what's left. If a
+  check can't cover its share, it's flagged in red so you can make arrangements in time.
 - **Set-aside account for big bills.** Each payday moves its share for big bills into a separate account, one rounded
-  transfer per paycheck.
+  transfer per check.
 - **Help section.** Articles like this one, and ❓ help markers across the site.
 - **Smoother updates.** Open pages get a heads-up before the site updates, then reload by themselves.
 
 ### November 2026
 
-- **Paycheck Plan.** Bills and debts are split across your paychecks, with **safe to spend** checked against your cash
+- **Income Plan.** Bills and debts are split across your checks, with **safe to spend** checked against your cash
   flow.
 - **Pay bills with a credit card.** Bills can be charged to a card; the charges are paid from the bank on the card's
   due date.

@@ -133,7 +133,7 @@ public class DebtProjectionService : IDebtProjectionService
                     UserId = userId,
                     BankAccountId = payFrom,
                     TransactionDate = p.Date,
-                    Description = $"Debt Payment: {debt.Name} ({income.Name} paycheck)",
+                    Description = $"Debt Payment: {debt.Name} ({income.Name} check)",
                     Amount = -p.Amount,
                     Category = TransactionCategory.DebtPayment,
                     ReferenceId = debt.Id,
