@@ -142,7 +142,11 @@ else
                             }
                             @foreach (var (accountId, amount) in next.Moves)
                             {
-                                <div class="small text-info-emphasis">On payday, move @amount.ToString("C") to @pp.AccountName(accountId) for big bills</div>
+                                <div class="small text-info-emphasis">@(next.Paycheck.BankAccountId == accountId ? $"On payday, keep {amount:C} reserved in {pp.AccountName(accountId)} for big bills" : $"On payday, move {amount:C} to {pp.AccountName(accountId)} for big bills")</div>
+                            }
+                            @foreach (var gap in next.Shortfalls)
+                            {
+                                <div class="small text-danger fw-semibold">⚠ Not enough: @pp.AccountName(gap.AccountId) will still be @gap.Short.ToString("C") short on @gap.Date.ToString("MMM d"). Make arrangements.</div>
                             }
                         }
                     </div>

@@ -32,6 +32,7 @@ else
                 <th>Name</th>
                 <th>Type</th>
                 <th class="text-end">Current Balance</th>
+                <th class="text-end">APY <PageInfoPopover Title="Annual percentage yield" Content="The interest rate the bank pays on the account, counting compounding. Enter it on Edit, and the account's cash flow shows the interest it should earn at the end of each month, as an estimate." /></th>
                 <th>Notes</th>
                 <th></th>
             </tr>
@@ -46,9 +47,32 @@ else
                         {
                             <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="Each paycheck moves its share of the big bills here">Set-aside for big bills</span>
                         }
+                        else if (acct.ReserveBigBillsHere)
+                        {
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="Each paycheck reserves its share of the big bills here">Reserves big bills</span>
+                        }
                     </td>
                     <td>@acct.AccountType</td>
-                    <td class="text-end">@acct.CurrentBalance.ToString("C")</td>
+                    <td class="text-end">
+                        @acct.CurrentBalance.ToString("C")
+                        @if (_reserves.TryGetValue(acct.Id, out var reserve))
+                        {
+                            <div class="small text-nowrap">
+                                <span class="text-info-emphasis" title="Held for big bills paid from this account">@reserve.Opening.ToString("C") reserved</span>
+                                · <span class="@(acct.CurrentBalance - reserve.Opening < 0 ? "text-danger" : "text-success")">@((acct.CurrentBalance - reserve.Opening).ToString("C")) available</span>
+                            </div>
+                        }
+                    </td>
+                    <td class="text-end text-nowrap">
+                        @if (acct.AnnualPercentageYield is > 0 && acct.AccountType is AccountType.Checking or AccountType.Savings)
+                        {
+                            <span>@acct.AnnualPercentageYield.Value.ToString("0.00#")%</span>
+                            @if (MoneyWeb.Data.Services.AccountInterest.MonthlyOn(acct.CurrentBalance, acct.AnnualPercentageYield) is > 0 and var monthly)
+                            {
+                                <div class="small text-success" title="Estimated interest a month at today's balance">≈ @monthly.ToString("C")/mo</div>
+                            }
+                        }
+                    </td>
                     <td class="text-muted small">@acct.Notes</td>
                     <td class="text-end text-nowrap">
                         <a class="btn btn-sm btn-outline-primary me-1" href="/transactions/@Sqids.Encode(acct.Id)">Cash Flow</a>
@@ -62,6 +86,12 @@ else
             <tr class="fw-bold">
                 <td colspan="2">Total</td>
                 <td class="text-end">@_accounts.Sum(a => a.CurrentBalance).ToString("C")</td>
+                <td class="text-end small text-success fw-normal">
+                    @if (_accounts.Sum(a => a.AccountType is AccountType.Checking or AccountType.Savings ? MoneyWeb.Data.Services.AccountInterest.MonthlyOn(a.CurrentBalance, a.AnnualPercentageYield) : 0) is > 0 and var totalMonthly)
+                    {
+                        <span title="Estimated interest a month across your accounts at today's balances">≈ @totalMonthly.ToString("C")/mo</span>
+                    }
+                </td>
                 <td colspan="2"></td>
             </tr>
         </tfoot>
@@ -126,6 +156,18 @@ else
                     </div>
                     @if (_editing.AccountType is AccountType.Checking or AccountType.Savings)
                     {
+                        <div class="mb-3">
+                            <label class="form-label">Annual percentage yield (APY)</label>
+                            <div class="input-group" style="max-width:180px">
+                                <input class="form-control" type="number" step="0.01" min="0" max="100" placeholder="0.00"
+                                       @bind="_editing.AnnualPercentageYield" />
+                                <span class="input-group-text">%</span>
+                            </div>
+                            <div class="form-text">
+                                The interest rate the bank shows for the account, such as 0.10% or 3.20%. Leave it blank if it earns none.
+                                Cash flow then shows the interest it should earn each month.
+                            </div>
+                        </div>
                         <div class="form-check mb-3">
                             <input class="form-check-input" type="checkbox" id="setAside" @bind="_editing.IsSetAsideAccount" />
                             <label class="form-check-label" for="setAside">Set-aside account for big bills</label>
@@ -136,6 +178,20 @@ else
                                 Pay your big bills (mortgage, insurance, car) from this account. On every payday, the paycheck plan
                                 moves that paycheck's share of them here, so the money isn't sitting with your spending money.
                                 Its balance isn't counted as safe to spend. Choose this account as the payment account on each big bill or debt.
+                            </div>
+                        </div>
+                    }
+                    @if (_editing.AccountType is AccountType.Checking or AccountType.Savings && !_editing.IsSetAsideAccount)
+                    {
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="reserveHere" @bind="_editing.ReserveBigBillsHere" />
+                            <label class="form-check-label" for="reserveHere">Reserve big bills here</label>
+                            <PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="No separate account?"
+                                             Content="Keep big-bill money in this account but show it as reserved. Each payday reserves that paycheck's share of the big bills paid from here, and paying a bill releases it. Only the rest counts as available or safe to spend."
+                                             HelpSlug="paycheck-plan-and-set-aside-account#reserving-in-the-same-account" />
+                            <div class="form-text">
+                                For when you don't have a separate set-aside account. Bills, debts and sinking funds paid from this account
+                                in full on the due date are reserved; cash flow shows Reserved and Available columns.
                             </div>
                         </div>
                     }
@@ -184,6 +240,7 @@ else
     private bool _loading = true;
     private List<BankAccount> _accounts = [];
     private List<BankAccount> _sharedAccounts = [];
+    private Dictionary<int, MoneyWeb.Data.Services.AccountReserve> _reserves = [];
     private bool _showModal;
     private BankAccount _editing = new();
     private BankAccount? _deleteTarget;
@@ -202,6 +259,11 @@ else
     {
         _accounts = (await AccountRepo.GetAllAsync(_userId)).ToList();
         _sharedAccounts = (await AccountRepo.GetSharedWithMeAsync(_userId)).ToList();
+        _reserves = [];
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        foreach (var acct in _accounts.Where(a => a.ReserveBigBillsHere && !a.IsSetAsideAccount))
+            if (await PlanSvc.GetReserveAsync(_userId, acct.Id, today) is { } r)
+                _reserves[acct.Id] = r;
         _loading = false;
     }
 
@@ -218,7 +280,8 @@ else
         {
             Id = acct.Id, UserId = acct.UserId, Name = acct.Name,
             AccountType = acct.AccountType, CurrentBalance = acct.CurrentBalance,
-            Notes = acct.Notes, IsSetAsideAccount = acct.IsSetAsideAccount
+            Notes = acct.Notes, IsSetAsideAccount = acct.IsSetAsideAccount, ReserveBigBillsHere = acct.ReserveBigBillsHere,
+            AnnualPercentageYield = acct.AnnualPercentageYield
         };
         _error = null;
         _showModal = true;
@@ -230,9 +293,18 @@ else
     {
         if (string.IsNullOrWhiteSpace(_editing.Name)) { _error = "Name is required."; return; }
         _editing.UserId = _userId;
-        if (_editing.AccountType is not (AccountType.Checking or AccountType.Savings)) _editing.IsSetAsideAccount = false;
-        var setAsideChanged = _editing.Id == 0 ? _editing.IsSetAsideAccount
-            : _accounts.FirstOrDefault(a => a.Id == _editing.Id)?.IsSetAsideAccount != _editing.IsSetAsideAccount;
+        if (_editing.AnnualPercentageYield is < 0 or > 100) { _error = "APY must be between 0% and 100%."; return; }
+        if (_editing.IsSetAsideAccount) _editing.ReserveBigBillsHere = false;   // a set-aside account keeps all of it aside
+        if (_editing.AccountType is not (AccountType.Checking or AccountType.Savings))
+        {
+            _editing.IsSetAsideAccount = false;
+            _editing.ReserveBigBillsHere = false;
+            _editing.AnnualPercentageYield = null;
+        }
+        if (_editing.AnnualPercentageYield == 0) _editing.AnnualPercentageYield = null;
+        var before = _accounts.FirstOrDefault(a => a.Id == _editing.Id);
+        var setAsideChanged = _editing.Id == 0 ? _editing.IsSetAsideAccount || _editing.ReserveBigBillsHere
+            : before?.IsSetAsideAccount != _editing.IsSetAsideAccount || before?.ReserveBigBillsHere != _editing.ReserveBigBillsHere;
         if (_editing.Id == 0)
             await AccountRepo.CreateAsync(_editing);
         else
@@ -250,7 +322,7 @@ else
         if (_deleteTarget is null) return;
         await AccountRepo.DeleteAsync(_deleteTarget.Id, _userId);
         // The other side of its payday transfers (out of checking) goes too.
-        if (_deleteTarget.IsSetAsideAccount) await PlanSvc.PushSetAsideTransfersAsync(_userId);
+        if (_deleteTarget.IsSetAsideAccount || _deleteTarget.ReserveBigBillsHere) await PlanSvc.PushSetAsideTransfersAsync(_userId);
         _deleteTarget = null;
         await LoadAsync();
     }

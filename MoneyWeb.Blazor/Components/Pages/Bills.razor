@@ -14,6 +14,7 @@
 @inject IBillPaymentService BillPaymentSvc
 @inject BillProjectionService BillProjection
 @inject IPaycheckPlanService PlanSvc
+@inject IIncomeRepository IncomeRepo
 @inject SqidsEncoder<int> Sqids
 
 <PageTitle>Bills – MoneyWeb</PageTitle>
@@ -481,6 +482,9 @@ else
                             }
                         </div>
                         <div class="col-12">
+                            <PaidFromPicker Incomes="_incomes" Selected="_paidFrom" IdPrefix="billPaidFrom" />
+                        </div>
+                        <div class="col-12">
                             <label class="form-label">Notes <span class="text-muted">(optional)</span></label>
                             <textarea class="form-control" rows="2" @bind="_editing.Notes"></textarea>
                         </div>
@@ -736,6 +740,9 @@ else
 @code {
     private List<Bill> _bills = [];
     private List<BankAccount> _bankAccounts = [];
+    private List<MoneyWeb.Data.Models.Income> _incomes = [];
+    private List<PaidFromIncome> _paidFromAll = [];
+    private HashSet<int> _paidFrom = [];   // incomes chosen for the bill being edited
     private List<Debt> _debts = [];
     private List<BillOccurrence> _openOccurrences = [];
     // Open occurrences whose cash-flow transaction is gone (cleared/skipped on the Transactions page) — flagged so they can be closed out.
@@ -780,6 +787,8 @@ else
         if (user is null) return;
         _bills = (await BillRepo.GetAllAsync(user.Id, activeOnly: false)).ToList();
         _bankAccounts = (await AccountRepo.GetAllAsync(user.Id)).ToList();
+        _incomes = (await IncomeRepo.GetAllAsync(user.Id, activeOnly: true)).Where(i => i.IncludeInPlan).OrderBy(i => i.Name).ToList();
+        _paidFromAll = (await IncomeRepo.GetPaidFromAsync(user.Id)).ToList();
         _debts = (await DebtRepo.GetAllAsync(user.Id, activeOnly: false)).ToList();
         await LoadOpenOccurrencesAsync(user.Id);
     }
@@ -816,6 +825,7 @@ else
         var today = DateOnly.FromDateTime(DateTime.Today);
         _editing = new Bill { IsActive = true, Frequency = BillFrequency.Monthly, DayDue = today.Day };
         _paymentAccountStr = string.Empty;
+        _paidFrom = [];
         _annualMonthStr = string.Empty;
         _nextDueDate = today;
         _modalError = null;
@@ -833,6 +843,7 @@ else
             CardChargesFrom = bill.CardChargesFrom, CardPaidThrough = bill.CardPaidThrough,
             LastOccurrenceDueDate = bill.LastOccurrenceDueDate
         };
+        _paidFrom = [.. _paidFromAll.Where(p => p.ItemType == PlanItemType.Bill && p.ItemId == bill.Id).Select(p => p.IncomeId)];
         _paymentAccountStr = bill.DebtId is { } did ? $"{CardPrefix}{did}"
             : bill.BankAccountId is { } bid ? $"{BankPrefix}{bid}"
             : string.Empty;
@@ -896,6 +907,7 @@ else
             _editing.Id = await BillRepo.CreateAsync(_editing);
         else
             await BillRepo.UpdateAsync(_editing);
+        await IncomeRepo.SetPaidFromAsync(user.Id, PlanItemType.Bill, _editing.Id, _paidFrom);
 
         // Record the skipped periods as handled — the same thing Catch Up's "Move forward" does — so the next due
         // date lands on the chosen one. No cash-flow payment is added for them.

@@ -79,6 +79,7 @@ public class DebtRepository(string connectionString) : IDebtRepository
             WHERE UserId = @UserId AND IsProjected = 1 AND Category = {(int)TransactionCategory.CardCharge}
               AND ReferenceId IN (SELECT Id FROM Bills WHERE DebtId = @Id AND UserId = @UserId);
             UPDATE Bills SET DebtId = NULL, CardChargesFrom = NULL, CardPaidThrough = NULL WHERE DebtId = @Id AND UserId = @UserId;
+            DELETE FROM PaidFromIncomes WHERE ItemType = {(int)PlanItemType.Debt} AND ItemId = @Id AND UserId = @UserId;
             DELETE FROM Debts WHERE Id = @Id AND UserId = @UserId;
             """, new { Id = id, UserId = userId });
     }

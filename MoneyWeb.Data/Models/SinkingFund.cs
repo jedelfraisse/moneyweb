@@ -22,6 +22,10 @@ public class SinkingFund
     public int? BankAccountId { get; set; }       // destination / savings bucket account
     public int? FundingAccountId { get; set; }    // source account contributions come FROM (optional)
 
+    /// <summary>Saved in a set-aside account (BankAccountId): each paycheck moves its share there on payday, in place
+    /// of a monthly contribution transfer.</summary>
+    public bool SaveInSetAsideAccount { get; set; }
+
     // Navigation — loaded by repository join
     public BankAccount? BankAccount { get; set; }
     public BankAccount? FundingAccount { get; set; }
