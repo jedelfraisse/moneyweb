@@ -118,8 +118,8 @@ else
     @* ── Paychecks ── *@
     <h5 class="mb-2">Upcoming paychecks</h5>
     <p class="text-muted small">
-        "Safe to spend" is the plan's amount, capped by what cash flow allows until the paycheck after next — assuming
-        earlier paychecks' safe-to-spend isn't all spent.
+        "Safe to spend" is the plan's amount, capped by what cash flow allows until the paycheck after next. Each card
+        assumes the cards before it were spent in full, so you can spend every amount shown.
     </p>
     @if (p.Paychecks.Count == 0)
     {
@@ -163,7 +163,7 @@ else
                             {
                                 <div class="small text-warning-emphasis">
                                     For now, only @a.Spendable.ToString("C") of it is free: cash flow drops to
-                                    @a.LowPointBalance!.Value.ToString("C") on @a.LowPointDate!.Value.ToString("MMM d").
+                                    @a.LowPointBalance!.Value.ToString("C") on @a.LowPointDate!.Value.ToString("MMM d")@EarlierNote(a).
                                 </div>
                             }
                         }
@@ -220,7 +220,7 @@ else
                                 {
                                     <div class="small text-warning-emphasis mt-1">
                                         Hold @a.HeldBack.ToString("C") of the plan's @a.SafeToSpend.ToString("C"): cash flow drops to
-                                        @a.LowPointBalance!.Value.ToString("C") on @a.LowPointDate!.Value.ToString("MMM d") before the paycheck after next.
+                                        @a.LowPointBalance!.Value.ToString("C") on @a.LowPointDate!.Value.ToString("MMM d") before the paycheck after next@EarlierNote(a).
                                         Once set-asides build up, this goes back to @a.SafeToSpend.ToString("C").
                                     </div>
                                 }
@@ -318,4 +318,8 @@ else
         ObligationKind.CardPayoff  => "(card payoff)",
         _                          => "(bill)"
     };
+
+    // When earlier cards' amounts are part of why this one is held back.
+    private static string EarlierNote(PaycheckAllocation a) =>
+        a.EarlierSpending > 0 ? $" if the earlier paychecks' {a.EarlierSpending:C} is spent" : "";
 }

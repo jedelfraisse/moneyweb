@@ -21,9 +21,11 @@ public record PlanLine(Obligation Obligation, decimal Amount);
 /// <param name="CashLimit">Most cash flow allows spending from this paycheck: the lowest projected checking/savings
 /// total from its payday until the paycheck after the next one (never below zero). Null when there are no accounts.</param>
 /// <param name="LowPointDate">When that lowest balance happens.</param>
-/// <param name="LowPointBalance">The lowest projected balance itself (can be negative).</param>
+/// <param name="LowPointBalance">The lowest projected balance itself, after earlier paychecks' spending (can be negative).</param>
+/// <param name="EarlierSpending">What earlier paychecks' cards say can be spent; assumed spent when checking this one,
+/// so every card's amount can be spent together.</param>
 public record PaycheckAllocation(Paycheck Paycheck, decimal ShareOfMonth, IReadOnlyList<PlanLine> Lines,
-    decimal? CashLimit = null, DateOnly? LowPointDate = null, decimal? LowPointBalance = null)
+    decimal? CashLimit = null, DateOnly? LowPointDate = null, decimal? LowPointBalance = null, decimal EarlierSpending = 0)
 {
     public decimal PayNowTotal => Lines.Where(l => l.Obligation.Action == PlanAction.PayNow).Sum(l => l.Amount);
     public decimal SetAsideTotal => Lines.Where(l => l.Obligation.Action == PlanAction.SetAside).Sum(l => l.Amount);
@@ -127,12 +129,7 @@ public class PaycheckPlanService(
         if (cash.HasAccounts)
         {
             safeNow = cash.Timeline.Lowest(today, through).Balance;
-            allocations = allocations.Select(a =>
-            {
-                var from = a.Paycheck.Date < today ? today : a.Paycheck.Date;
-                var (date, low) = cash.Timeline.Lowest(from, WindowEnd(paychecks, a.Paycheck.Date, today));
-                return a with { CashLimit = Math.Max(0, low), LowPointDate = date, LowPointBalance = low };
-            }).ToList();
+            allocations = ApplyCashLimits(allocations, paychecks, cash.Timeline, today);
         }
 
         return new PaycheckPlan
@@ -267,6 +264,27 @@ public class PaycheckPlanService(
                 .ToList();
             return new PaycheckAllocation(p, share, lines);
         }).ToList();
+
+    /// <summary>
+    /// Caps each paycheck's safe-to-spend by cash flow, in date order, assuming every earlier paycheck's amount was
+    /// spent on its payday. Each check covers its payday through the day before the paycheck after next, so together
+    /// they cover every day: spending all the amounts shown never takes the balance below zero.
+    /// </summary>
+    public static List<PaycheckAllocation> ApplyCashLimits(
+        IEnumerable<PaycheckAllocation> allocations, IReadOnlyList<Paycheck> paychecks, CashTimeline timeline, DateOnly today)
+    {
+        var result = new List<PaycheckAllocation>();
+        var spent = 0m;
+        foreach (var a in allocations.OrderBy(a => a.Paycheck.Date).ThenBy(a => a.Paycheck.IncomeName))
+        {
+            var from = a.Paycheck.Date < today ? today : a.Paycheck.Date;
+            var (date, low) = timeline.Lowest(from, WindowEnd(paychecks, a.Paycheck.Date, today));
+            var checkedAllocation = a with { CashLimit = Math.Max(0, low - spent), LowPointDate = date, LowPointBalance = low - spent, EarlierSpending = spent };
+            spent += Math.Max(0, checkedAllocation.Spendable);
+            result.Add(checkedAllocation);
+        }
+        return result;
+    }
 
     private record CashData(bool HasAccounts, CashTimeline Timeline, List<CashLine> Lines);
 
