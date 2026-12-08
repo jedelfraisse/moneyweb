@@ -85,6 +85,10 @@ h1:focus {
     color: var(--bs-primary) !important;
 }
 
+/* (!) important and (?) question markers: in color and fully visible, so they stand out from the quieter (i). */
+.page-info-btn.page-info-important { color: var(--bs-warning-text-emphasis); opacity: 1; }
+.page-info-btn.page-info-question { color: var(--bs-primary); opacity: .85; }
+
 /* Dashboard "this month" tiles — hover (or tap/focus) reveals the items behind a number */
 .month-tile {
     height: 100%;
@@ -303,3 +307,14 @@ h1:focus {
     text-align: center;
     box-shadow: 0 4px 16px rgba(0, 0, 0, .15);
 }
+
+/* ---------- Help articles (rendered Markdown) ---------- */
+.help-card:hover { border-color: var(--bs-primary); }
+.help-article { max-width: 820px; line-height: 1.6; }
+.help-article h2 { font-size: 1.4rem; margin-top: 2rem; padding-bottom: .25rem; border-bottom: 1px solid var(--bs-border-color); }
+.help-article h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+.help-article table { width: 100%; margin-bottom: 1rem; border-collapse: collapse; }
+.help-article th, .help-article td { padding: .4rem .6rem; border: 1px solid var(--bs-border-color); vertical-align: top; }
+.help-article th { background: var(--bs-tertiary-bg); }
+.help-article pre { background: var(--bs-tertiary-bg); padding: .75rem 1rem; border-radius: .375rem; overflow-x: auto; }
+.help-article blockquote { border-left: 4px solid var(--bs-border-color); padding-left: 1rem; color: var(--bs-secondary-color); }

@@ -85,6 +85,9 @@ else
                 <div class="mt-1">
                     ⚠ It comes up <strong>@acct.Short.ToString("C") short</strong> on @acct.LowDate.ToString("MMM d"): the set-asides
                     haven't built up yet. Move @acct.Short.ToString("C") extra there now. Your safe-to-spend already counts the regular payday moves.
+                    <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Why it's short at first"
+                                     Content="Each paycheck only moves its own share, so it takes a few paydays to build up enough for a bill that's due soon. Moving the shortfall once now covers it; after that the payday moves keep it ahead."
+                                     HelpSlug="paycheck-plan-and-set-aside-account#the-first-month-or-two" />
                 </div>
             }
             else
@@ -156,7 +159,7 @@ else
     }
 
     @* ── Paychecks ── *@
-    <h5 class="mb-2">Upcoming paychecks</h5>
+    <h5 class="mb-2">Upcoming paychecks <a class="small fw-normal ms-2" href="/help/paycheck-plan-and-set-aside-account" target="_blank">How to read this plan</a></h5>
     <p class="text-muted small">
         "Safe to spend" is the plan's amount, capped by what cash flow allows until the paycheck after next. Each card
         assumes the cards before it were spent in full, so you can spend every amount shown.

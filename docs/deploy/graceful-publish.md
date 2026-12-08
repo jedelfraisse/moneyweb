@@ -4,6 +4,8 @@ MoneyWeb deploys from GitHub Actions over FTPS to IIS (push to `release`, see `.
 steps keep a deploy from cutting anyone off mid-edit: people get a warning first, see a friendly page while the update
 runs, and their page comes back on its own afterwards.
 
+Help articles for users live in `MoneyWeb.Blazor/Help` (shown at /help); this folder is for developer notes.
+
 Adapted from the same setup in another project of ours that also deploys from GitHub Actions to IIS.
 
 ## Deploy order
