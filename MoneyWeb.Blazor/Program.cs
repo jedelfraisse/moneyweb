@@ -67,6 +67,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<UpdateNotice>();
 builder.Services.AddSingleton<ActiveCircuitTracker>();
 builder.Services.AddSingleton<UpdateNoticeGate>();
+
+// Help section: Markdown articles in MoneyWeb.Blazor/Help, rendered once at startup.
+builder.Services.AddSingleton<HelpArticles>();
 builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, TrackingCircuitHandler>();
 
 // Add services to the container.

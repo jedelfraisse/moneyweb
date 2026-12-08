@@ -1,10 +1,14 @@
-# Paycheck Plan and the set-aside account
+---
+title: Paycheck Plan and the set-aside account
+summary: How each paycheck covers its share of your bills, what "safe to spend" means, and how to keep money for big bills in a separate account.
+order: 10
+---
 
 MoneyWeb's Paycheck Plan answers one question for every payday: **what does this paycheck need to cover, and how much
 of it is safe to spend?** The set-aside account is an optional way to keep money for big bills out of your spending
 money, so it can't be spent by accident.
 
-You'll find the plan on **Income & Plan**, under your list of paychecks.
+You'll find the plan on **[Income & Plan](/income)**, under your list of paychecks.
 
 ## How the plan works
 
@@ -40,9 +44,9 @@ the bills are due.
 
 ### Setting it up
 
-1. **Bank Accounts:** edit the account and tick **Set-aside account for big bills**. Only checking and savings accounts can be marked.
-2. **Bills and Debts:** for each big bill or debt (mortgage, insurance, car payment), set **Payment Account** to that account. It's labelled "set-aside for big bills" in the list. Anything still paid from your main checking stays there.
-3. **Income & Plan:** each paycheck now shows **"Move to … on payday — one transfer of $X"**. Use "Show items" to see what it covers.
+1. **[Bank Accounts](/bank-accounts):** edit the account and tick **Set-aside account for big bills**. Only checking and savings accounts can be marked.
+2. **[Bills](/bills) and [Debts](/debts):** for each big bill or debt (mortgage, insurance, car payment), set **Payment Account** to that account. It's labelled "set-aside for big bills" in the list. Anything still paid from your main checking stays there.
+3. **[Income & Plan](/income):** each paycheck now shows **"Move to … on payday — one transfer of $X"**. Use "Show items" to see what it covers.
 4. **At your bank:** set up repeating transfers on your paydays for those amounts. Many banks can pull from another bank on a schedule.
 
 ### Day to day
@@ -67,6 +71,6 @@ That way, bill money never looks like savings, and savings never get spent on bi
 
 ## Tips
 
-- **Keep cash flow current.** Clear or skip entries once they've happened, so "safe to spend" stays accurate. If a few weeks got away from you, use **Catch up**.
+- **Keep cash flow current.** Clear or skip entries once they've happened, so "safe to spend" stays accurate. If a few weeks got away from you, use **[Catch up](/catch-up)**.
 - **A tight payday:** if a due date lands right before payday, ask the company to move it to just after one.
 - **Left out of the plan:** untick "Include in the paycheck plan" on an income you don't want to count on, such as irregular side income.

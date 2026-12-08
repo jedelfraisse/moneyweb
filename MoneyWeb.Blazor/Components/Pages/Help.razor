@@ -1,0 +1,54 @@
+@page "/help"
+@page "/help/{Slug}"
+@attribute [AllowAnonymous]
+@using MoneyWeb.Blazor.Services
+@inject HelpArticles Articles
+
+@* Help articles: Markdown files in MoneyWeb.Blazor/Help (see Help/README.md), open to everyone. *@
+@if (Slug is null)
+{
+    <PageTitle>Help – MoneyWeb</PageTitle>
+
+    <h1>Help</h1>
+    <p class="text-muted">How MoneyWeb works, and how to get the most out of it.</p>
+
+    <div class="row g-3">
+        @foreach (var a in Articles.All)
+        {
+            <div class="col-md-6">
+                <a class="card h-100 text-decoration-none text-body help-card" href="/help/@a.Slug">
+                    <div class="card-body">
+                        <h2 class="h5 card-title">@a.Title</h2>
+                        <p class="card-text text-muted small mb-0">@a.Summary</p>
+                    </div>
+                </a>
+            </div>
+        }
+    </div>
+}
+else if (Articles.Find(Slug) is { } article)
+{
+    <PageTitle>@article.Title – Help – MoneyWeb</PageTitle>
+
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb small">
+            <li class="breadcrumb-item"><a href="/help">Help</a></li>
+            <li class="breadcrumb-item active" aria-current="page">@article.Title</li>
+        </ol>
+    </nav>
+    <article class="help-article">
+        <h1>@article.Title</h1>
+        @((MarkupString)article.Html)
+    </article>
+    <p class="mt-4"><a href="/help">← All help articles</a></p>
+}
+else
+{
+    <PageTitle>Not found – Help – MoneyWeb</PageTitle>
+    <h1>Help</h1>
+    <p>That help article doesn't exist. <a href="/help">See all help articles</a>.</p>
+}
+
+@code {
+    [Parameter] public string? Slug { get; set; }
+}
