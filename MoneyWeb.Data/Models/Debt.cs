@@ -78,6 +78,21 @@ public class Debt
     public decimal MinimumPayment { get; set; }
     public bool IsFixedPayment { get; set; } = false; // when true, lender requires exact minimum — no extra payments allowed
     public PaymentFlexibility PaymentFlexibility { get; set; } = PaymentFlexibility.FullOnDueDate;
+
+    /// <summary>Pay this much on every paycheck of <see cref="PerPaycheckIncomeId"/> (e.g. $250 each bi-weekly
+    /// paycheck) instead of the monthly payment, straight from the account the paycheck lands in. Anything above the
+    /// regular payment goes to principal. Not for debts in a payoff group (the group decides their payments).</summary>
+    public decimal? PerPaycheckAmount { get; set; }
+    public int? PerPaycheckIncomeId { get; set; }
+
+    /// <summary>Paid per paycheck: an amount and an income are set, and it isn't in a payoff group.</summary>
+    public bool PaysPerPaycheck => PerPaycheckAmount is > 0 && PerPaycheckIncomeId is not null && GroupId is null;
+
+    /// <summary>Past due on the statement: missed payments plus late fees. Part of the balance, but owed now — getting
+    /// current comes before extra principal anywhere. The user clears it once they're caught up.</summary>
+    public decimal? PastDueAmount { get; set; }
+
+    public bool IsPastDue => PastDueAmount is > 0;
     public ExtraPaymentKinds AcceptedExtraPayments { get; set; } = ExtraPaymentKinds.Principal;
 
     /// <summary>Extra principal is allowed: not a fixed payment, and the lender takes principal-only payments.

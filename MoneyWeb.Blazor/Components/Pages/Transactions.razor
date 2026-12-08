@@ -130,6 +130,23 @@ else
         </div>
     }
 
+    @if (_dip is { } dip)
+    {
+        <div class="alert alert-warning">
+            ⚠ Projected to drop under your <strong>@dip.Minimum.ToString("C")</strong> minimum on @dip.FirstDate.ToString("MMM d"),
+            down to @dip.LowBalance.ToString("C") on @dip.LowDate.ToString("MMM d") (@dip.Under.ToString("C") under).
+            @if (dip.Fee is { } fee)
+            {
+                <span>That would cost a <strong>@fee.ToString("C") fee</strong>.</span>
+            }
+            Move money in before then, or move a payment.
+        </div>
+    }
+    else if (_account.KeepAtLeast > 0)
+    {
+        <div class="small text-muted mb-2">Keeps at least @_account.KeepAtLeast.ToString("C"); balances under it are shown in orange.</div>
+    }
+
     @if (_beforeThisMonth > 0)
     {
         <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -296,7 +313,8 @@ else
                                         <span class="ms-1 text-muted small" title="Estimated from the bill's recurring amount — actual may differ">≈</span>
                                     }
                                 </td>
-                                <td class="text-end @(row.RunningBalance < 0 ? "text-danger fw-bold" : "")">
+                                <td class="text-end @(row.RunningBalance < 0 ? "text-danger fw-bold" : row.RunningBalance < _account.KeepAtLeast ? "text-warning-emphasis fw-semibold" : "")"
+                                    title="@(row.RunningBalance >= 0 && row.RunningBalance < _account.KeepAtLeast ? $"Under the {_account.KeepAtLeast:C} minimum" : null)">
                                     @row.RunningBalance.ToString("C")
                                 </td>
                                 @ReserveCells(row)
@@ -586,12 +604,13 @@ else
 
     // Reserve-here accounts: what's reserved for big bills (null for other accounts).
     private AccountReserve? _reserve;
+    private MinimumDip? _dip;   // first projected drop under the account's minimum
     private int Cols => _reserve is null ? 6 : 8;
 
     private RenderFragment ReserveCells(TransactionRow row) => __builder =>
     {
         if (row.Reserved is not { } reserved) return;
-        var available = row.RunningBalance - reserved;
+        var available = row.RunningBalance - reserved - (_account?.KeepAtLeast ?? 0);
         <td class="text-end text-info-emphasis">@reserved.ToString("C")</td>
         <td class="text-end @(available < 0 ? "text-danger fw-bold" : "")">@available.ToString("C")</td>
     };
@@ -666,6 +685,7 @@ else
             .ToList();
 
         _finalBalance = running;
+        _dip = AccountMinimum.FindDip(_account, raw, today, today.AddMonths(ChartMonths));
         _beforeThisMonth = raw.Count(t => t.IsProjected && t.TransactionDate < _thisMonth) + _stale.Count;
         _days = DailyBalances.Build(_account.CurrentBalance, raw.Concat(interest), today, today.AddMonths(ChartMonths));
         _changingDateId = null;

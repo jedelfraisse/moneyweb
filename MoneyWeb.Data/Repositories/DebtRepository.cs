@@ -38,12 +38,12 @@ public class DebtRepository(string connectionString) : IDebtRepository
             INSERT INTO Debts (UserId, GroupId, GroupSortOrder, BankAccountId, Name, Lender, DebtType, Balance, CreditLimit, InterestRate, MinimumPayment,
                                IsFixedPayment, PaymentDayOfMonth, LastPaymentDate, PaymentMethod, PayoffDate, IsActive,
                                PromoInterestRate, PromoExpirationDate, PromoStartDate, PromoOriginalBalance, PromoExpirationBehavior,
-                               PayOffChargesMonthly, PaymentFlexibility, AcceptedExtraPayments, CreatedAt, UpdatedAt)
+                               PayOffChargesMonthly, PaymentFlexibility, AcceptedExtraPayments, PerPaycheckAmount, PerPaycheckIncomeId, PastDueAmount, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES (@UserId, @GroupId, @GroupSortOrder, @BankAccountId, @Name, @Lender, @DebtType, @Balance, @CreditLimit, @InterestRate, @MinimumPayment,
                     @IsFixedPayment, @PaymentDayOfMonth, @LastPaymentDate, @PaymentMethod, @PayoffDate, @IsActive,
                     @PromoInterestRate, @PromoExpirationDate, @PromoStartDate, @PromoOriginalBalance, @PromoExpirationBehavior,
-                    @PayOffChargesMonthly, @PaymentFlexibility, @AcceptedExtraPayments, GETUTCDATE(), GETUTCDATE())
+                    @PayOffChargesMonthly, @PaymentFlexibility, @AcceptedExtraPayments, @PerPaycheckAmount, @PerPaycheckIncomeId, @PastDueAmount, GETUTCDATE(), GETUTCDATE())
             """;
         return await conn.ExecuteScalarAsync<int>(sql, debt);
     }
@@ -65,6 +65,8 @@ public class DebtRepository(string connectionString) : IDebtRepository
                 PromoExpirationBehavior = @PromoExpirationBehavior,
                 PayOffChargesMonthly = @PayOffChargesMonthly,
                 PaymentFlexibility = @PaymentFlexibility, AcceptedExtraPayments = @AcceptedExtraPayments,
+                PerPaycheckAmount = @PerPaycheckAmount, PerPaycheckIncomeId = @PerPaycheckIncomeId,
+                PastDueAmount = @PastDueAmount,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """;

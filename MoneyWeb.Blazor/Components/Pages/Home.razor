@@ -97,6 +97,18 @@ else
         </div>
     }
 
+    @if (_pastDueDebts.Count > 0)
+    {
+        <div class="alert alert-danger d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>
+                <strong>Past due:</strong>
+                @(string.Join(", ", _pastDueDebts.Select(d => $"{d.Name} {d.PastDueAmount!.Value:C}"))).
+                Getting current comes before any extra payments.
+            </span>
+            <a href="/debts" class="btn btn-sm btn-outline-danger">View debts</a>
+        </div>
+    }
+
     @* ── Paycheck plan: what can I spend, and what does the next paycheck cover? ── *@
     @if (_paycheckPlan is { PlannedMonthlyIncome: > 0 } pp)
     {
@@ -108,7 +120,7 @@ else
                     @if (pp.SafeToSpendNow is { } safe)
                     {
                         <div class="fs-3 fw-bold @(safe < 0 ? "text-danger" : "text-success")">@safe.ToString("C")</div>
-                        <div class="small text-muted">Without going below $0 through @pp.SafeToSpendThrough!.Value.ToString("MMM d"), with everything in cash flow paid</div>
+                        <div class="small text-muted">Without going below @(pp.MinimumsKept > 0 ? $"your account minimums ({pp.MinimumsKept:C} kept)" : "$0") through @pp.SafeToSpendThrough!.Value.ToString("MMM d"), with everything in cash flow paid</div>
                     }
                     else
                     {
@@ -483,6 +495,8 @@ else
     // Budget totals
     private decimal _monthlyExpenses => _totalMinPayments + _totalDebtFees + _monthlyBillTotal + _monthlySinkingTotal;
 
+    private List<Debt> _pastDueDebts = [];
+
     protected override async Task OnInitializedAsync()
     {
         _currentUser = await CurrentUserService.GetCurrentUserAsync();
@@ -491,6 +505,7 @@ else
         {
             var debts = (await DebtRepository.GetAllAsync(_currentUser.Id, activeOnly: true)).ToList();
             _debtCount = debts.Count;
+            _pastDueDebts = debts.Where(d => d.IsPastDue).ToList();
             _totalDebtBalance = debts.Sum(d => d.Balance);
             _totalMinPayments = debts.Sum(d => d.MinimumPayment);
             _totalDebtFees = debts.Sum(d => d.TotalMonthlyFees);

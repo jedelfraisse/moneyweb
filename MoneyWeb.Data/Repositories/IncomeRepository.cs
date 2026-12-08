@@ -66,7 +66,7 @@ public class IncomeRepository(string connectionString) : IIncomeRepository
     public async Task DeleteAsync(int id, int userId)
     {
         using var conn = Connect();
-        await conn.ExecuteAsync("DELETE FROM PaidFromIncomes WHERE IncomeId = @Id AND UserId = @UserId; DELETE FROM Income WHERE Id = @Id AND UserId = @UserId",
+        await conn.ExecuteAsync("UPDATE Debts SET PerPaycheckAmount = NULL, PerPaycheckIncomeId = NULL WHERE PerPaycheckIncomeId = @Id AND UserId = @UserId; DELETE FROM PaidFromIncomes WHERE IncomeId = @Id AND UserId = @UserId; DELETE FROM Income WHERE Id = @Id AND UserId = @UserId",
             new { Id = id, UserId = userId });
     }
 

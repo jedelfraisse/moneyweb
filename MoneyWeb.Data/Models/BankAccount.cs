@@ -20,6 +20,16 @@ public class BankAccount
     /// <summary>Annual percentage yield as a percent (3.20 = 3.20%), for checking and savings accounts. Cash flow shows
     /// the interest it's expected to earn at the end of each month. Null when it earns none.</summary>
     public decimal? AnnualPercentageYield { get; set; }
+
+    /// <summary>"Keep at least": a floor (an emergency cushion, or the bank's minimum to avoid a fee). It doesn't count
+    /// as available or safe to spend, and cash flow warns before the balance drops under it. Null: none.</summary>
+    public decimal? MinimumBalance { get; set; }
+
+    /// <summary>What the bank charges when the balance drops below <see cref="MinimumBalance"/>, if anything.</summary>
+    public decimal? BelowMinimumFee { get; set; }
+
+    /// <summary>The minimum to keep, or 0.</summary>
+    public decimal KeepAtLeast => MinimumBalance is > 0 ? MinimumBalance.Value : 0;
     public string? OwnerDisplayName { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

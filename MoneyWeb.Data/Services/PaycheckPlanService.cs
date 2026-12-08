@@ -14,8 +14,10 @@ public enum PlanAction { PayNow, SetAside }
 /// payday instead of keeping it in the account it lands in.</param>
 /// <param name="PaidFromIncomeIds">Only these incomes' paychecks carry it, shared among them by size. Null or empty:
 /// every paycheck, shared by size.</param>
+/// <param name="PerPaycheck">A fixed amount paid on every paycheck of the (one) income in PaidFromIncomeIds, extra
+/// paychecks included — a debt paid per paycheck. Monthly is then that amount × the income's regular paychecks.</param>
 public record Obligation(ObligationKind Kind, int SourceId, string Name, decimal Monthly, PlanAction Action, DateOnly? NextDue,
-    int? MoveToAccountId = null, IReadOnlyCollection<int>? PaidFromIncomeIds = null);
+    int? MoveToAccountId = null, IReadOnlyCollection<int>? PaidFromIncomeIds = null, decimal? PerPaycheck = null);
 
 /// <summary>One expected paycheck. An extra paycheck is one beyond the regular count for its month (a bi-weekly
 /// third, a weekly fifth): the plan doesn't count on it, so all of it is free for debt or a buffer.</summary>
@@ -153,6 +155,9 @@ public class PaycheckPlan
     /// </summary>
     public decimal? SafeToSpendNow { get; init; }
     public DateOnly? SafeToSpendThrough { get; init; }
+
+    /// <summary>The "keep at least" minimums of the spending accounts: held back from safe to spend.</summary>
+    public decimal MinimumsKept { get; init; }
     public bool HasMortgage { get; init; }
 
     /// <summary>Accounts marked for big bills. Their balance isn't counted as safe to spend.</summary>
@@ -225,7 +230,7 @@ public class PaycheckPlanService(
             await billRepo.GetAllAsync(userId, activeOnly: true), debts,
             await groupRepo.GetAllAsync(userId),
             await fundRepo.GetAllAsync(userId, activeOnly: true),
-            new HashSet<int>([.. setAsideIds, .. reserveIds]), await incomeRepo.GetPaidFromAsync(userId));
+            new HashSet<int>([.. setAsideIds, .. reserveIds]), await incomeRepo.GetPaidFromAsync(userId), allIncomes);
         return new PlanInputs(incomes, allIncomes.Where(i => !i.IncludeInPlan).Select(i => i.Id).ToHashSet(), debts, accounts,
             setAsideIds, reserveIds, obligations, PlannedMonthlyIncome(incomes));
     }
@@ -304,6 +309,11 @@ public class PaycheckPlanService(
         var reserves = reserveIds.Where(_ => movePlan is not null)
             .Select(id => ReserveFor(id, movePlan!, obligations)).ToList();
         var notAvailable = new List<CashLine>();
+        // "Keep at least" minimums of the spending accounts aren't available either.
+        var minimumsKept = accounts.Where(a => !setAsideIds.Contains(a.Id) && a.AccountType is AccountType.Checking or AccountType.Savings)
+            .Sum(a => a.KeepAtLeast);
+        if (minimumsKept > 0)
+            notAvailable.Add(new CashLine(today, "", "Kept as account minimums", -minimumsKept, TransactionCategory.Other));
         foreach (var r in reserves)
         {
             var name = accounts.First(a => a.Id == r.AccountId).Name;
@@ -322,6 +332,7 @@ public class PaycheckPlanService(
         {
             var own = await LoadCashAsync(userId, [account], today, today.AddDays(HorizonDays), excludedIncomeIds);
             var (lowDate, low) = own.Timeline.Lowest(today, today.AddDays(HorizonDays));
+            low -= account.KeepAtLeast;   // short means below its minimum
             setAsideStatus.Add(new SetAsideAccountStatus(account.Id, account.Name, account.CurrentBalance, lowDate, low,
                 own.Lines.Where(l => l.Amount < 0 && l.Date <= today.AddMonths(1)).OrderBy(l => l.Date).ThenBy(l => l.Description).ToList()));
         }
@@ -358,6 +369,7 @@ public class PaycheckPlanService(
             NextPayday = nextPayday,
             SafeToSpendNow = safeNow,
             SafeToSpendThrough = cash.HasAccounts ? through : null,
+            MinimumsKept = minimumsKept,
             HasMortgage = debts.Any(d => d.DebtType == DebtType.Mortgage && d.Balance > 0),
             SetAsideAccounts = setAsideStatus,
             StillToComeOut = cash.Lines
@@ -377,8 +389,9 @@ public class PaycheckPlanService(
 
     public List<Obligation> BuildObligations(
         DateOnly today, IEnumerable<Bill> bills, IReadOnlyList<Debt> debts, IEnumerable<DebtGroup> groups, IEnumerable<SinkingFund> funds,
-        IReadOnlySet<int>? setAsideAccountIds = null, IEnumerable<PaidFromIncome>? paidFrom = null)
+        IReadOnlySet<int>? setAsideAccountIds = null, IEnumerable<PaidFromIncome>? paidFrom = null, IEnumerable<Income>? incomes = null)
     {
+        var incomeById = (incomes ?? []).ToDictionary(i => i.Id);
         // Incomes chosen to pay each item; none means every paycheck.
         var chosen = (paidFrom ?? []).GroupBy(p => (p.ItemType, p.ItemId))
             .ToDictionary(g => g.Key, g => (IReadOnlyCollection<int>)g.Select(p => p.IncomeId).ToList());
@@ -421,6 +434,14 @@ public class PaycheckPlanService(
         }
         foreach (var debt in debts.Where(d => d.Balance > 0))
         {
+            // Paid per paycheck: a fixed payment on each of one income's paychecks, straight from it.
+            if (debt.PaysPerPaycheck && incomeById.TryGetValue(debt.PerPaycheckIncomeId!.Value, out var payer))
+            {
+                var each = debt.PerPaycheckAmount!.Value;
+                result.Add(new Obligation(ObligationKind.Debt, debt.Id, debt.Name, each * PlannedPaychecksPerMonth(payer.Frequency),
+                    PlanAction.PayNow, debt.NextPaymentDate, null, [payer.Id], each));
+                continue;
+            }
             var monthly = payments.GetValueOrDefault(debt.Id, debt.MinimumPayment)
                           + debt.Fees.Where(f => f.IsActive && f.SinkingFundId is null).Sum(f => f.MonthlyEquivalent);
             if (monthly <= 0) continue;
@@ -515,7 +536,9 @@ public class PaycheckPlanService(
         {
             var share = p.IsExtra || plannedMonthlyIncome <= 0 ? 0m : p.Amount / plannedMonthlyIncome;
             List<PlanLine> lines = obligations
-                .Select(o => new PlanLine(o, Math.Round(o.Monthly * ShareFor(o, p, plannedMonthlyIncome, byIncome), 2)))
+                .Select(o => new PlanLine(o, o.PerPaycheck is { } fixedAmount
+                    ? (o.PaidFromIncomeIds?.Contains(p.IncomeId) == true ? fixedAmount : 0)
+                    : Math.Round(o.Monthly * ShareFor(o, p, plannedMonthlyIncome, byIncome), 2)))
                 .Where(l => l.Amount > 0)
                 .OrderBy(l => l.Obligation.Action).ThenBy(l => l.Obligation.NextDue ?? DateOnly.MaxValue).ThenBy(l => l.Obligation.Name)
                 .ToList();
@@ -564,10 +587,12 @@ public class PaycheckPlanService(
                 var keys = ReleaseKeys(inputs.Obligations, a.Id);
                 var released = rows.Where(t => t.Amount < 0 && !t.IsExtraPayment && t.ReferenceId is { } r && keys.Contains((t.Category, r))).ToList();
                 releaseRows[a.Id] = released;
-                cash[a.Id] = new SetAsideCash(a.CurrentBalance, released.Select(t => (t.TransactionDate, t.Amount)).ToList(), IsReserve: true);
+                // The minimum isn't part of what can be reserved.
+                cash[a.Id] = new SetAsideCash(a.CurrentBalance - a.KeepAtLeast, released.Select(t => (t.TransactionDate, t.Amount)).ToList(), IsReserve: true);
                 continue;
             }
-            cash[a.Id] = new SetAsideCash(a.CurrentBalance, rows
+            // Catch-up keeps a set-aside account above its minimum, not just above zero.
+            cash[a.Id] = new SetAsideCash(a.CurrentBalance - a.KeepAtLeast, rows
                 .Where(t => t.Category != TransactionCategory.SetAsideTransfer || t.IsManualOverride || t.IsSubmitted)
                 .Select(t => (t.TransactionDate, t.Amount)).ToList());
         }
