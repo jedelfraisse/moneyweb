@@ -53,10 +53,10 @@ public class SinkingFundRepository(string connectionString) : ISinkingFundReposi
         var sql = """
             INSERT INTO SinkingFunds
                 (UserId, Name, Description, TargetAmount, Frequency, NextDueDate,
-                 MonthlyContribution, CurrentSaved, BankAccountId, FundingAccountId, IsActive, CreatedAt, UpdatedAt)
+                 MonthlyContribution, CurrentSaved, BankAccountId, FundingAccountId, SaveInSetAsideAccount, IsActive, CreatedAt, UpdatedAt)
             VALUES
                 (@UserId, @Name, @Description, @TargetAmount, @Frequency, @NextDueDate,
-                 @MonthlyContribution, @CurrentSaved, @BankAccountId, @FundingAccountId, @IsActive, GETUTCDATE(), GETUTCDATE());
+                 @MonthlyContribution, @CurrentSaved, @BankAccountId, @FundingAccountId, @SaveInSetAsideAccount, @IsActive, GETUTCDATE(), GETUTCDATE());
             SELECT CAST(SCOPE_IDENTITY() AS INT)
             """;
         return await conn.ExecuteScalarAsync<int>(sql, fund);
@@ -75,6 +75,7 @@ public class SinkingFundRepository(string connectionString) : ISinkingFundReposi
                 MonthlyContribution = @MonthlyContribution,
                 BankAccountId = @BankAccountId,
                 FundingAccountId = @FundingAccountId,
+                SaveInSetAsideAccount = @SaveInSetAsideAccount,
                 IsActive = @IsActive,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
@@ -86,7 +87,7 @@ public class SinkingFundRepository(string connectionString) : ISinkingFundReposi
     {
         using var conn = Connect();
         await conn.ExecuteAsync(
-            "DELETE FROM SinkingFunds WHERE Id = @Id AND UserId = @UserId",
+            $"DELETE FROM PaidFromIncomes WHERE ItemType = {(int)PlanItemType.SinkingFund} AND ItemId = @Id AND UserId = @UserId; DELETE FROM SinkingFunds WHERE Id = @Id AND UserId = @UserId",
             new { Id = id, UserId = userId });
     }
 

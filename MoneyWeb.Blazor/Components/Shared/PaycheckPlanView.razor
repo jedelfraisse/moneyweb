@@ -77,17 +77,36 @@ else
     {
         <div class="alert @(acct.Short > 0 ? "alert-warning" : "alert-light border") small">
             <div class="d-flex flex-wrap justify-content-between gap-2">
-                <span class="fw-semibold">🏦 @acct.Name: set-aside for big bills</span>
-                <span>@acct.Balance.ToString("C") now</span>
+                <span class="fw-semibold">🏦 @acct.Name: @(acct.IsReserve ? "reserved for big bills" : "set-aside for big bills")</span>
+                <span>@acct.Balance.ToString("C") @(acct.IsReserve ? "reserved now" : "now")</span>
             </div>
-            @if (acct.Short > 0)
+            @if (acct.Short > 0 && acct.IsReserve)
             {
                 <div class="mt-1">
-                    ⚠ It comes up <strong>@acct.Short.ToString("C") short</strong> on @acct.LowDate.ToString("MMM d"): the set-asides
-                    haven't built up yet. Move @acct.Short.ToString("C") extra there now. Your safe-to-spend already counts the regular payday moves.
+                    ⚠ It comes up <strong>@acct.Short.ToString("C") short</strong> on @acct.LowDate.ToString("MMM d"): even with the
+                    whole balance and the paydays before then, there isn't enough for the big bills. Make arrangements for the
+                    rest: savings, a later due date, or a partial payment.
+                    <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Not enough reserved"
+                                     Content="The account's whole balance is already counted as reserved, and the paychecks before the bill can't make up the rest. Cover the difference another way before the due date."
+                                     HelpSlug="paycheck-plan-and-set-aside-account#reserving-in-the-same-account" />
+                </div>
+            }
+            else if (acct.Short > 0)
+            {
+                <div class="mt-1">
+                    ⚠ It comes up <strong>@acct.Short.ToString("C") short</strong> on @acct.LowDate.ToString("MMM d"), even with the
+                    payday moves. Move @acct.Short.ToString("C") extra there now, or make other arrangements. Your safe-to-spend already counts the payday moves.
                     <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Why it's short at first"
-                                     Content="Each paycheck only moves its own share, so it takes a few paydays to build up enough for a bill that's due soon. Moving the shortfall once now covers it; after that the payday moves keep it ahead."
+                                     Content="Paychecks before a bill move extra to catch up, but this one is due before a paycheck can (or the paychecks before it aren't enough). Moving the shortfall once now covers it; after that the payday moves keep it ahead."
                                      HelpSlug="paycheck-plan-and-set-aside-account#the-first-month-or-two" />
+                </div>
+            }
+            else if (acct.IsReserve)
+            {
+                <div class="mt-1 text-muted">
+                    Kept in the account but not counted as available. Each payday reserves its share of the big bills paid from it,
+                    and paying a bill releases what was reserved for it.
+                    <a href="/help/paycheck-plan-and-set-aside-account#reserving-in-the-same-account">How reserving works</a>
                 </div>
             }
             else
@@ -213,9 +232,21 @@ else
                         else
                         {
                             <div class="small text-muted mb-2">Covers @((a.ShareOfMonth * 100m).ToString("0.#"))% of the month's bills and debts.</div>
+                            @foreach (var gap in a.Shortfalls)
+                            {
+                                <div class="alert alert-danger small py-2 mb-2">
+                                    <div class="fw-semibold">
+                                        ⚠ This paycheck can't cover it: @p.AccountName(gap.AccountId) will still be @gap.Short.ToString("C") short on @gap.Date.ToString("MMM d")
+                                        <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Make arrangements"
+                                                         Content="Moving the whole paycheck still isn't enough for what's due, and no other paycheck comes in time. Cover the difference another way: move it from savings, ask the company to move the due date or split the payment, or arrange to pay part late."
+                                                         HelpSlug="paycheck-plan-and-set-aside-account#when-a-paycheck-cant-cover-it" />
+                                    </div>
+                                    <div>It moves all it can. Make arrangements for the rest: savings, a later due date, or a partial payment.</div>
+                                </div>
+                            }
                             @* Pay now, then what moves to each set-aside account on payday, then what stays set aside here. *@
                             @foreach (var group in a.Lines
-                                .GroupBy(l => l.Obligation.MoveToAccountId is { } moveTo ? $"move:{moveTo}" : l.Obligation.Action.ToString())
+                                .GroupBy(l => l.Obligation.MoveToAccountId is { } moveTo && a.Moves.Any(m => m.AccountId == moveTo) ? $"move:{moveTo}" : l.Obligation.Action.ToString())
                                 .OrderBy(g => g.Key == nameof(PlanAction.PayNow) ? 0 : g.Key.StartsWith("move:") ? 1 : 2))
                             {
                                 var cardKey = $"{pay.Date:yyyyMMdd}|{pay.IncomeName}|{group.Key}";
@@ -226,14 +257,23 @@ else
                                 <div class="fw-semibold small mt-2 d-flex justify-content-between align-items-baseline">
                                     <span>
                                         @if (isPayNow) { <span>Pay now</span> }
-                                        else if (moveTo is { } accountId) { <span class="text-info-emphasis">Move to @p.AccountName(accountId) on payday</span> }
+                                        else if (moveTo is { } accountId && pay.BankAccountId == accountId) { <span class="text-info-emphasis">Reserve in @p.AccountName(accountId) for big bills</span> }
+                                        else if (moveTo is { } accountId2) { <span class="text-info-emphasis">Move to @p.AccountName(accountId2) on payday</span> }
                                         else { <span>Set aside for the due date@(p.SetAsideAccounts.Count > 0 ? " (keep here)" : "")</span> }
                                         @if (moveTo is { } movedTo)
                                         {
                                             var exact = group.Sum(l => l.Amount);
                                             var lump = a.Moves.First(m => m.AccountId == movedTo).Amount;
-                                            <span class="text-muted fw-normal">— one transfer of @lump.ToString("C")</span>
-                                            @if (lump != exact) { <span class="text-muted fw-normal small" title="Rounded up to whole dollars; the extra stays in the set-aside account as a cushion">(@exact.ToString("C") rounded up)</span> }
+                                            var catchUp = a.CatchUpTo(movedTo);
+                                            <span class="text-muted fw-normal">— @(pay.BankAccountId == movedTo ? "keep" : "one transfer of") @lump.ToString("C")</span>
+                                            @if (catchUp > 0)
+                                            {
+                                                <span class="text-muted fw-normal small">(@exact.ToString("C") share + <span class="text-info-emphasis">@catchUp.ToString("C") catch-up</span>)</span>
+                                                <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Catch-up"
+                                                                 Content="A bill paid from this account is due before its set-asides have built up, so this paycheck moves extra to cover it on time. Once the account is ahead, the moves drop back to each paycheck's share."
+                                                                 HelpSlug="paycheck-plan-and-set-aside-account#the-first-month-or-two" />
+                                            }
+                                            else if (lump != exact) { <span class="text-muted fw-normal small" title="Rounded up to whole dollars; the extra stays in the set-aside account as a cushion">(@exact.ToString("C") rounded up)</span> }
                                         }
                                         else
                                         {
