@@ -109,7 +109,7 @@ else
         </div>
     }
 
-    @* ── Paycheck plan: what can I spend, and what does the next paycheck cover? ── *@
+    @* ── Income plan: what can I spend, and what does the next check cover? ── *@
     @if (_paycheckPlan is { PlannedMonthlyIncome: > 0 } pp)
     {
         var next = pp.Paychecks.FirstOrDefault(a => a.Paycheck.Date >= pp.Today);
@@ -130,10 +130,10 @@ else
                 @if (next is not null)
                 {
                     <div>
-                        <div class="text-muted small">Next paycheck · @next.Paycheck.Date.ToString("MMM d")</div>
+                        <div class="text-muted small">Next check · @next.Paycheck.Date.ToString("MMM d")</div>
                         @if (next.Paycheck.IsExtra)
                         {
-                            <div class="fw-semibold text-success">@next.Paycheck.Amount.ToString("C") extra paycheck — free for debt or a buffer</div>
+                            <div class="fw-semibold text-success">@next.Paycheck.Amount.ToString("C") extra check — free for debt or a buffer</div>
                         }
                         else
                         {
@@ -150,7 +150,7 @@ else
                             </div>
                             @if (next.HeldBack > 0)
                             {
-                                <div class="small text-warning-emphasis">Hold @next.HeldBack.ToString("C") for bills before the paycheck after next</div>
+                                <div class="small text-warning-emphasis">Hold @next.HeldBack.ToString("C") for bills before the check after next</div>
                             }
                             @foreach (var (accountId, amount) in next.Moves)
                             {
@@ -178,7 +178,7 @@ else
                 {
                     <div class="text-danger small fw-semibold">⚠ Bills and debts are @pp.MonthlyShortfall.ToString("C")/mo more than income</div>
                 }
-                <a href="/plan" class="btn btn-sm btn-outline-primary">Paycheck plan →</a>
+                <a href="/plan" class="btn btn-sm btn-outline-primary">Income plan →</a>
             </div>
         </div>
     }
@@ -536,6 +536,7 @@ else
                 IncomeFrequency.BiWeekly    => i.EstimatedAmount * 26m / 12m,
                 IncomeFrequency.SemiMonthly => i.EstimatedAmount * 2m,
                 IncomeFrequency.Monthly     => i.EstimatedAmount,
+                IncomeFrequency.Yearly      => i.EstimatedAmount / 12m,
                 _                           => i.EstimatedAmount
             });
 

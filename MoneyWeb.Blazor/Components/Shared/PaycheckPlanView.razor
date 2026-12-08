@@ -3,7 +3,7 @@
 @inject IPaycheckPlanService PlanSvc
 @inject SqidsEncoder<int> Sqids
 
-@* The paycheck plan for a user: what each upcoming paycheck pays, sets aside, and leaves to spend.
+@* The income plan for a user: what each upcoming check pays, sets aside, and leaves to spend.
    Reloads whenever Version changes, so the host page can refresh it after editing income. *@
 @if (_plan is null)
 {
@@ -12,7 +12,7 @@
 else if (_plan.PlannedMonthlyIncome <= 0)
 {
     <div class="alert alert-info">
-        Add your paychecks above (and keep "Include in the paycheck plan" on) to see how each one covers your bills and debts.
+        Add your checks above (and keep "Include in the income plan" on) to see how each one covers your bills and debts.
     </div>
 }
 else
@@ -25,7 +25,7 @@ else
             <div class="fw-semibold">⚠ Bills and debts are @p.MonthlyShortfall.ToString("C") a month more than your planned income.</div>
             <div class="small mt-1">
                 Planned income @p.PlannedMonthlyIncome.ToString("C") vs. @p.MonthlyObligations.ToString("C") of bills, debt payments and savings.
-                Every paycheck below comes up short until this changes. Look first at the largest items in
+                Every check below comes up short until this changes. Look first at the largest items in
                 <a href="#obligations">Monthly bills &amp; debts</a>: a bill to cut or lower, a debt payment above its minimum, or a sinking fund
                 to pause. If a due date lands at a tight time, ask the company to move it to just after a payday.
             </div>
@@ -38,7 +38,7 @@ else
             <div class="card h-100"><div class="card-body">
                 <div class="text-muted small">Planned monthly income</div>
                 <div class="fs-4 fw-bold">@p.PlannedMonthlyIncome.ToString("C")</div>
-                <div class="small text-muted">Regular paychecks only</div>
+                <div class="small text-muted">Regular checks only</div>
             </div></div>
         </div>
         <div class="col-sm-6 col-lg-3">
@@ -87,7 +87,7 @@ else
                     whole balance and the paydays before then, there isn't enough for the big bills. Make arrangements for the
                     rest: savings, a later due date, or a partial payment.
                     <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Not enough reserved"
-                                     Content="The account's whole balance is already counted as reserved, and the paychecks before the bill can't make up the rest. Cover the difference another way before the due date."
+                                     Content="The account's whole balance is already counted as reserved, and the checks before the bill can't make up the rest. Cover the difference another way before the due date."
                                      HelpSlug="paycheck-plan-and-set-aside-account#reserving-in-the-same-account" />
                 </div>
             }
@@ -97,7 +97,7 @@ else
                     ⚠ It comes up <strong>@acct.Short.ToString("C") short</strong> on @acct.LowDate.ToString("MMM d"), even with the
                     payday moves. Move @acct.Short.ToString("C") extra there now, or make other arrangements. Your safe-to-spend already counts the payday moves.
                     <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Why it's short at first"
-                                     Content="Paychecks before a bill move extra to catch up, but this one is due before a paycheck can (or the paychecks before it aren't enough). Moving the shortfall once now covers it; after that the payday moves keep it ahead."
+                                     Content="Checks before a bill move extra to catch up, but this one is due before a check can (or the checks before it aren't enough). Moving the shortfall once now covers it; after that the payday moves keep it ahead."
                                      HelpSlug="paycheck-plan-and-set-aside-account#the-first-month-or-two" />
                 </div>
             }
@@ -178,14 +178,14 @@ else
     }
 
     @* ── Paychecks ── *@
-    <h5 class="mb-2">Upcoming paychecks <a class="small fw-normal ms-2" href="/help/paycheck-plan-and-set-aside-account" target="_blank">How to read this plan</a></h5>
+    <h5 class="mb-2">Upcoming checks <a class="small fw-normal ms-2" href="/help/paycheck-plan-and-set-aside-account" target="_blank">How to read this plan</a></h5>
     <p class="text-muted small">
-        "Safe to spend" is the plan's amount, capped by what cash flow allows until the paycheck after next. Each card
+        "Safe to spend" is the plan's amount, capped by what cash flow allows until the check after next. Each card
         assumes the cards before it were spent in full, so you can spend every amount shown.
     </p>
     @if (p.Paychecks.Count == 0)
     {
-        <p class="text-muted small fst-italic">No paychecks in the next two months. Check the next pay dates above.</p>
+        <p class="text-muted small fst-italic">No checks in the next two months. Check the next pay dates above.</p>
     }
     <div class="row g-3 mb-4">
         @foreach (var a in p.Paychecks)
@@ -205,7 +205,7 @@ else
                     <div class="card-body">
                         @if (pay.IsExtra)
                         {
-                            <div class="text-success fw-semibold mb-1">🎉 Extra paycheck</div>
+                            <div class="text-success fw-semibold mb-1">🎉 Extra check</div>
                             <p class="small mb-2">
                                 The plan doesn't count on this one, so none of it is needed for bills.
                                 @if (p.ExtraPrincipalTarget is { } target)
@@ -236,9 +236,9 @@ else
                             {
                                 <div class="alert alert-danger small py-2 mb-2">
                                     <div class="fw-semibold">
-                                        ⚠ This paycheck can't cover it: @p.AccountName(gap.AccountId) will still be @gap.Short.ToString("C") short on @gap.Date.ToString("MMM d")
+                                        ⚠ This check can't cover it: @p.AccountName(gap.AccountId) will still be @gap.Short.ToString("C") short on @gap.Date.ToString("MMM d")
                                         <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Make arrangements"
-                                                         Content="Moving the whole paycheck still isn't enough for what's due, and no other paycheck comes in time. Cover the difference another way: move it from savings, ask the company to move the due date or split the payment, or arrange to pay part late."
+                                                         Content="Moving the whole check still isn't enough for what's due, and no other check comes in time. Cover the difference another way: move it from savings, ask the company to move the due date or split the payment, or arrange to pay part late."
                                                          HelpSlug="paycheck-plan-and-set-aside-account#when-a-paycheck-cant-cover-it" />
                                     </div>
                                     <div>It moves all it can. Make arrangements for the rest: savings, a later due date, or a partial payment.</div>
@@ -270,7 +270,7 @@ else
                                             {
                                                 <span class="text-muted fw-normal small">(@exact.ToString("C") share + <span class="text-info-emphasis">@catchUp.ToString("C") catch-up</span>)</span>
                                                 <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Catch-up"
-                                                                 Content="A bill paid from this account is due before its set-asides have built up, so this paycheck moves extra to cover it on time. Once the account is ahead, the moves drop back to each paycheck's share."
+                                                                 Content="A bill paid from this account is due before its set-asides have built up, so this check moves extra to cover it on time. Once the account is ahead, the moves drop back to each check's share."
                                                                  HelpSlug="paycheck-plan-and-set-aside-account#the-first-month-or-two" />
                                             }
                                             else if (lump != exact) { <span class="text-muted fw-normal small" title="Rounded up to whole dollars; the extra stays in the set-aside account as a cushion">(@exact.ToString("C") rounded up)</span> }
@@ -320,7 +320,7 @@ else
                                 {
                                     <div class="small text-warning-emphasis mt-1">
                                         Hold @a.HeldBack.ToString("C") of the plan's @a.SafeToSpend.ToString("C"): cash flow drops to
-                                        @a.LowPointBalance!.Value.ToString("C") on @a.LowPointDate!.Value.ToString("MMM d") before the paycheck after next@EarlierNote(a).
+                                        @a.LowPointBalance!.Value.ToString("C") on @a.LowPointDate!.Value.ToString("MMM d") before the check after next@EarlierNote(a).
                                         Once set-asides build up, this goes back to @a.SafeToSpend.ToString("C").
                                     </div>
                                 }
@@ -340,7 +340,7 @@ else
             <ul class="mb-0">
                 @if (p.Paychecks.Any(a => a.Paycheck.IsExtra))
                 {
-                    <li>Paid every two weeks? Two months a year have a third paycheck. Planning on two keeps every month covered, and the extra ones can go straight to debt.</li>
+                    <li>Paid every two weeks? Two months a year have a third check. Planning on two keeps every month covered, and the extra ones can go straight to debt.</li>
                 }
                 @if (p.HasMortgage)
                 {
@@ -367,7 +367,7 @@ else
                     <tr>
                         <td>@if (Href(o) is { } href) { <a href="@href">@o.Name</a> } else { @o.Name }</td>
                         <td>@KindLabel(o.Kind).Trim('(', ')')</td>
-                        <td>@(o.Action == PlanAction.PayNow ? "A share paid each paycheck" : "A share set aside, paid in full when due")</td>
+                        <td>@(o.Action == PlanAction.PayNow ? "A share paid each check" : "A share set aside, paid in full when due")</td>
                         <td class="text-center text-nowrap">@(o.NextDue?.ToString("MMM d") ?? "—")</td>
                         <td class="text-end">@o.Monthly.ToString("C")</td>
                     </tr>
@@ -389,7 +389,7 @@ else
     [Parameter] public int Version { get; set; }
 
     private PaycheckPlan? _plan;
-    private readonly HashSet<string> _expanded = [];   // paycheck set-aside lists the user opened
+    private readonly HashSet<string> _expanded = [];   // check set-aside lists the user opened
 
     private void Toggle(string key)
     {
@@ -423,5 +423,5 @@ else
 
     // When earlier cards' amounts are part of why this one is held back.
     private static string EarlierNote(PaycheckAllocation a) =>
-        a.EarlierSpending > 0 ? $" if the earlier paychecks' {a.EarlierSpending:C} is spent" : "";
+        a.EarlierSpending > 0 ? $" if the earlier checks' {a.EarlierSpending:C} is spent" : "";
 }

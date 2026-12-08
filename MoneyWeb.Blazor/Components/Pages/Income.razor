@@ -58,7 +58,7 @@ else
                         }
                         else if (!income.IncludeInPlan)
                         {
-                            <span class="badge bg-light text-dark border ms-1" title="Not counted on by the paycheck plan below">Not in plan</span>
+                            <span class="badge bg-light text-dark border ms-1" title="Not counted on by the income plan below">Not in plan</span>
                         }
                     </td>
                     <td>@income.IncomeType</td>
@@ -194,6 +194,7 @@ else
                                 <option value="@IncomeFrequency.BiWeekly">Bi-weekly</option>
                                 <option value="@IncomeFrequency.SemiMonthly">Semi-monthly (1st &amp; 15th)</option>
                                 <option value="@IncomeFrequency.Monthly">Monthly</option>
+                                <option value="@IncomeFrequency.Yearly">Yearly (e.g. a bonus)</option>
                             </select>
                         </div>
                         <div class="col">
@@ -229,7 +230,7 @@ else
                     <div class="form-check mb-2">
                         <input class="form-check-input" type="checkbox" id="chkInPlan" @bind="_editing.IncludeInPlan" />
                         <label class="form-check-label" for="chkInPlan">
-                            Include in the paycheck plan
+                            Include in the income plan
                             <span class="text-muted small d-block">
                                 Turn off for income you don't want to count on, like a side gig or irregular bonuses. It still shows in cash flow.
                             </span>
@@ -353,7 +354,7 @@ else
         }
     }
 
-    /// <summary>Debts paid per paycheck from this income follow its paydays and the account it's deposited to.</summary>
+    /// <summary>Debts paid per check from this income follow its paydays and the account it's deposited to.</summary>
     private async Task RescheduleDebtsPaidFromAsync(int incomeId)
     {
         var accountId = _incomes.FirstOrDefault(i => i.Id == incomeId)?.BankAccountId;
@@ -381,7 +382,7 @@ else
     private async Task DeleteConfirmed()
     {
         if (_deleteTarget is null) return;
-        // Debts paid per paycheck from it go back to their monthly payment.
+        // Debts paid per check from it go back to their monthly payment.
         var paidFromIt = (await DebtRepo.GetAllAsync(_userId, activeOnly: true)).Where(d => d.PerPaycheckIncomeId == _deleteTarget.Id).ToList();
         await IncomeRepo.DeleteAsync(_deleteTarget.Id, _userId);
         foreach (var debt in paidFromIt)
@@ -436,6 +437,7 @@ else
                                         ? new DateOnly(date.Year, date.Month, 15)
                                         : new DateOnly(date.Year, date.Month, 1).AddMonths(1),
         IncomeFrequency.Monthly     => date.AddMonths(1),
+        IncomeFrequency.Yearly      => date.AddYears(1),
         _                           => date.AddMonths(1)
     };
 
@@ -445,6 +447,7 @@ else
         IncomeFrequency.BiWeekly    => income.EstimatedAmount * (26m / 12m),
         IncomeFrequency.SemiMonthly => income.EstimatedAmount * 2m,
         IncomeFrequency.Monthly     => income.EstimatedAmount,
+        IncomeFrequency.Yearly      => income.EstimatedAmount / 12m,
         _                           => income.EstimatedAmount
     };
 
@@ -454,6 +457,7 @@ else
         IncomeFrequency.BiWeekly    => "Bi-weekly",
         IncomeFrequency.SemiMonthly => "Semi-monthly",
         IncomeFrequency.Monthly     => "Monthly",
+        IncomeFrequency.Yearly      => "Yearly",
         _                           => f.ToString()
     };
 }
