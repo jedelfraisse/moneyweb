@@ -20,6 +20,7 @@
 @inject IBillCashFlowSyncService BillSyncSvc
 @inject ISinkingFundProjectionService SinkingFundProjectionSvc
 @inject ISinkingFundRepository SinkingFundRepo
+@inject IPaycheckPlanService PlanSvc
 @inject SqidsEncoder<int> Sqids
 
 <PageTitle>Debts – MoneyWeb</PageTitle>
@@ -594,7 +595,7 @@ else
                             <option value="0">— Choose an account —</option>
                             @foreach (var acct in _bankAccounts)
                             {
-                                <option value="@acct.Id">@acct.Name (@acct.AccountType)</option>
+                                <option value="@acct.Id">@acct.Name (@acct.AccountType)@(acct.IsSetAsideAccount ? " · set-aside for big bills" : "")</option>
                             }
                         </select>
                     </div>
@@ -650,7 +651,7 @@ else
                             <option value="">— None —</option>
                             @foreach (var acct in _bankAccounts)
                             {
-                                <option value="@acct.Id">@acct.Name (@acct.AccountType)</option>
+                                <option value="@acct.Id">@acct.Name (@acct.AccountType)@(acct.IsSetAsideAccount ? " · set-aside for big bills" : "")</option>
                             }
                         </select>
                     </div>
@@ -965,7 +966,7 @@ else
                             <option value="">— Use group bank / none —</option>
                             @foreach (var acct in _bankAccounts)
                             {
-                                <option value="@acct.Id">@acct.Name (@acct.AccountType)</option>
+                                <option value="@acct.Id">@acct.Name (@acct.AccountType)@(acct.IsSetAsideAccount ? " · set-aside for big bills" : "")</option>
                             }
                         </select>
                     </div>
@@ -1562,6 +1563,8 @@ else
         // Always regenerate projected cash flow when a bank account is assigned
         if (_editingGroup.BankAccountId.HasValue)
             await DebtProjectionSvc.PushGroupAsync(_editingGroup.Id, _userId, includeManualOverrides: false);
+        // The payday transfers depend on which account pays each debt.
+        await PlanSvc.PushSetAsideTransfersAsync(_userId);
     }
 
     private async Task SaveGroupAndClearOverrides()
@@ -1579,6 +1582,8 @@ else
 
         if (_editingGroup.BankAccountId.HasValue)
             await DebtProjectionSvc.PushGroupAsync(_editingGroup.Id, _userId, includeManualOverrides: true);
+        // The payday transfers depend on which account pays each debt.
+        await PlanSvc.PushSetAsideTransfersAsync(_userId);
     }
 
     private void ConfirmDeleteGroup(DebtGroup g) => _deleteGroupTarget = g;
@@ -1782,6 +1787,8 @@ else
         // Bills charged to this card are paid off on its due date from its account — both may have changed.
         foreach (var bill in (await BillRepo.GetAllAsync(_userId, activeOnly: false)).Where(b => b.DebtId == savedId))
             await BillSyncSvc.SyncAsync(bill, _userId);
+        // The payday transfers depend on which account pays each debt.
+        await PlanSvc.PushSetAsideTransfersAsync(_userId);
     }
 
     private void ConfirmDeleteDebt(Debt d) => _deleteDebtTarget = d;

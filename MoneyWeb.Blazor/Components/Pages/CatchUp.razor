@@ -9,6 +9,7 @@
 @inject ICatchUpService CatchUpSvc
 @inject IBankAccountRepository AccountRepo
 @inject NavigationManager Nav
+@inject MoneyWeb.Data.Services.IPaycheckPlanService PlanSvc
 @inject SqidsEncoder<int> Sqids
 
 <PageTitle>Catch Up – MoneyWeb</PageTitle>
@@ -255,6 +256,7 @@ else
     {
         _busy = true;
         _applied = await CatchUpSvc.ApplyAsync(_userId, _cutoff, _horizonMonths, EffectiveChoices());
+        await PlanSvc.PushSetAsideTransfersAsync(_userId);   // paydays moved forward, so their transfers do too
         _accounts = (await AccountRepo.GetAllAsync(_userId)).ToList();
         _busy = false;
     }

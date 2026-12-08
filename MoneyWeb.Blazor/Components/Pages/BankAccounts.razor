@@ -6,6 +6,7 @@
 @attribute [Authorize]
 @inject CurrentUserService CurrentUserService
 @inject IBankAccountRepository AccountRepo
+@inject MoneyWeb.Data.Services.IPaycheckPlanService PlanSvc
 @inject SqidsEncoder<int> Sqids
 
 <PageTitle>Bank Accounts – MoneyWeb</PageTitle>
@@ -39,7 +40,13 @@ else
             @foreach (var acct in _accounts)
             {
                 <tr>
-                    <td>@acct.Name</td>
+                    <td>
+                        @acct.Name
+                        @if (acct.IsSetAsideAccount)
+                        {
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="Each paycheck moves its share of the big bills here">Set-aside for big bills</span>
+                        }
+                    </td>
                     <td>@acct.AccountType</td>
                     <td class="text-end">@acct.CurrentBalance.ToString("C")</td>
                     <td class="text-muted small">@acct.Notes</td>
@@ -117,6 +124,18 @@ else
                         <label class="form-label">Current Balance</label>
                         <input class="form-control" type="number" step="0.01" @bind="_editing.CurrentBalance" />
                     </div>
+                    @if (_editing.AccountType is AccountType.Checking or AccountType.Savings)
+                    {
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="setAside" @bind="_editing.IsSetAsideAccount" />
+                            <label class="form-check-label" for="setAside">Set-aside account for big bills</label>
+                            <div class="form-text">
+                                Pay your big bills (mortgage, insurance, car) from this account. On every payday, the paycheck plan
+                                moves that paycheck's share of them here, so the money isn't sitting with your spending money.
+                                Its balance isn't counted as safe to spend. Choose this account as the payment account on each big bill or debt.
+                            </div>
+                        </div>
+                    }
                     <div class="mb-3">
                         <label class="form-label">Notes</label>
                         <textarea class="form-control" rows="2" @bind="_editing.Notes"></textarea>
@@ -196,7 +215,7 @@ else
         {
             Id = acct.Id, UserId = acct.UserId, Name = acct.Name,
             AccountType = acct.AccountType, CurrentBalance = acct.CurrentBalance,
-            Notes = acct.Notes
+            Notes = acct.Notes, IsSetAsideAccount = acct.IsSetAsideAccount
         };
         _error = null;
         _showModal = true;
@@ -208,10 +227,15 @@ else
     {
         if (string.IsNullOrWhiteSpace(_editing.Name)) { _error = "Name is required."; return; }
         _editing.UserId = _userId;
+        if (_editing.AccountType is not (AccountType.Checking or AccountType.Savings)) _editing.IsSetAsideAccount = false;
+        var setAsideChanged = _editing.Id == 0 ? _editing.IsSetAsideAccount
+            : _accounts.FirstOrDefault(a => a.Id == _editing.Id)?.IsSetAsideAccount != _editing.IsSetAsideAccount;
         if (_editing.Id == 0)
             await AccountRepo.CreateAsync(_editing);
         else
             await AccountRepo.UpdateAsync(_editing);
+        // Turning set-aside on or off adds or removes the payday transfers in cash flow.
+        if (setAsideChanged) await PlanSvc.PushSetAsideTransfersAsync(_userId);
         _showModal = false;
         await LoadAsync();
     }
@@ -222,6 +246,8 @@ else
     {
         if (_deleteTarget is null) return;
         await AccountRepo.DeleteAsync(_deleteTarget.Id, _userId);
+        // The other side of its payday transfers (out of checking) goes too.
+        if (_deleteTarget.IsSetAsideAccount) await PlanSvc.PushSetAsideTransfersAsync(_userId);
         _deleteTarget = null;
         await LoadAsync();
     }

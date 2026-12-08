@@ -29,9 +29,9 @@ public class BankAccountRepository(string connectionString) : IBankAccountReposi
     {
         using var conn = Connect();
         return await conn.ExecuteScalarAsync<int>("""
-            INSERT INTO BankAccounts (UserId, Name, AccountType, CurrentBalance, Notes, CreatedAt, UpdatedAt)
+            INSERT INTO BankAccounts (UserId, Name, AccountType, CurrentBalance, Notes, IsSetAsideAccount, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
-            VALUES (@UserId, @Name, @AccountType, @CurrentBalance, @Notes, GETUTCDATE(), GETUTCDATE())
+            VALUES (@UserId, @Name, @AccountType, @CurrentBalance, @Notes, @IsSetAsideAccount, GETUTCDATE(), GETUTCDATE())
             """, account);
     }
 
@@ -41,7 +41,7 @@ public class BankAccountRepository(string connectionString) : IBankAccountReposi
         await conn.ExecuteAsync("""
             UPDATE BankAccounts SET
                 Name = @Name, AccountType = @AccountType,
-                CurrentBalance = @CurrentBalance, Notes = @Notes,
+                CurrentBalance = @CurrentBalance, Notes = @Notes, IsSetAsideAccount = @IsSetAsideAccount,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """, account);

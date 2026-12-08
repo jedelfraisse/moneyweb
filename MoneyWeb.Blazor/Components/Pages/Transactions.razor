@@ -531,6 +531,7 @@ else
             (TransactionCategory.Bill, _) when t.ReferenceId.HasValue || t.BillOccurrenceId.HasValue => "/bills",
             (TransactionCategory.CardCharge, not null)          => "/bills",
             (TransactionCategory.Income, not null)              => "/income",
+            (TransactionCategory.SetAsideTransfer, not null)    => "/income#plan",
             _                                                   => null
         };
         return href is null
