@@ -140,6 +140,10 @@ else
                             {
                                 <div class="small text-warning-emphasis">Hold @next.HeldBack.ToString("C") for bills before the paycheck after next</div>
                             }
+                            @foreach (var (accountId, amount) in next.Moves)
+                            {
+                                <div class="small text-info-emphasis">On payday, move @amount.ToString("C") to @pp.AccountName(accountId) for big bills</div>
+                            }
                         }
                     </div>
                 }

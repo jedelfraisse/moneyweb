@@ -14,6 +14,9 @@ public interface ICashFlowRepository
     /// <summary>Delete all projected transactions for a specific source (Income, Bill, Loan) by ReferenceId and Category.</summary>
     Task DeleteProjectedForSourceAsync(int referenceId, int userId, TransactionCategory category);
 
+    /// <summary>Deletes every generated, untouched entry of a category for the user (not edited or submitted).</summary>
+    Task DeleteProjectedForCategoryAsync(int userId, TransactionCategory category);
+
     /// <summary>Delete projected transactions for a source up to and including a specific date (used when recording an actual bill).</summary>
     Task DeleteProjectedForSourceUpToDateAsync(int referenceId, int userId, TransactionCategory category, DateOnly upToDate);
 

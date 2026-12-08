@@ -72,6 +72,46 @@ else
         </div>
     </div>
 
+    @* ── Set-aside accounts for big bills ── *@
+    @foreach (var acct in p.SetAsideAccounts)
+    {
+        <div class="alert @(acct.Short > 0 ? "alert-warning" : "alert-light border") small">
+            <div class="d-flex flex-wrap justify-content-between gap-2">
+                <span class="fw-semibold">🏦 @acct.Name: set-aside for big bills</span>
+                <span>@acct.Balance.ToString("C") now</span>
+            </div>
+            @if (acct.Short > 0)
+            {
+                <div class="mt-1">
+                    ⚠ It comes up <strong>@acct.Short.ToString("C") short</strong> on @acct.LowDate.ToString("MMM d"): the set-asides
+                    haven't built up yet. Move @acct.Short.ToString("C") extra there now. Your safe-to-spend already counts the regular payday moves.
+                </div>
+            }
+            else
+            {
+                <div class="mt-1 text-muted">Each payday's move keeps it ahead of the bills paid from it for the next two months.</div>
+            }
+            @if (acct.ComingOut.Count > 0)
+            {
+                <details class="mt-1">
+                    <summary>Paid from it in the next month: @((-acct.ComingOut.Sum(l => l.Amount)).ToString("C")) (@acct.ComingOut.Count)</summary>
+                    <table class="table table-sm small mb-0 mt-1">
+                        <tbody>
+                            @foreach (var l in acct.ComingOut)
+                            {
+                                <tr>
+                                    <td class="text-nowrap">@l.Date.ToString("MMM d")</td>
+                                    <td>@l.Description</td>
+                                    <td class="text-end text-nowrap">@((-l.Amount).ToString("C"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </details>
+            }
+        </div>
+    }
+
     @if (p.PendingFromBeforeToday.Count > 0)
     {
         <div class="alert alert-warning small">
@@ -170,17 +210,24 @@ else
                         else
                         {
                             <div class="small text-muted mb-2">Covers @((a.ShareOfMonth * 100m).ToString("0.#"))% of the month's bills and debts.</div>
-                            @foreach (var group in a.Lines.GroupBy(l => l.Obligation.Action))
+                            @* Pay now, then what moves to each set-aside account on payday, then what stays set aside here. *@
+                            @foreach (var group in a.Lines
+                                .GroupBy(l => l.Obligation.MoveToAccountId is { } moveTo ? $"move:{moveTo}" : l.Obligation.Action.ToString())
+                                .OrderBy(g => g.Key == nameof(PlanAction.PayNow) ? 0 : g.Key.StartsWith("move:") ? 1 : 2))
                             {
                                 var cardKey = $"{pay.Date:yyyyMMdd}|{pay.IncomeName}|{group.Key}";
-                                // The set-aside list can be long, so it starts folded; pay-now items always show.
-                                var showLines = group.Key == PlanAction.PayNow || _expanded.Contains(cardKey);
+                                var isPayNow = group.Key == nameof(PlanAction.PayNow);
+                                int? moveTo = group.Key.StartsWith("move:") ? int.Parse(group.Key[5..]) : null;
+                                // Long lists start folded; pay-now items always show.
+                                var showLines = isPayNow || _expanded.Contains(cardKey);
                                 <div class="fw-semibold small mt-2 d-flex justify-content-between align-items-baseline">
                                     <span>
-                                        @(group.Key == PlanAction.PayNow ? "Pay now" : "Set aside for the due date")
+                                        @if (isPayNow) { <span>Pay now</span> }
+                                        else if (moveTo is { } accountId) { <span class="text-info-emphasis">Move to @p.AccountName(accountId) on payday</span> }
+                                        else { <span>Set aside for the due date@(p.SetAsideAccounts.Count > 0 ? " (keep here)" : "")</span> }
                                         <span class="text-muted fw-normal">— @group.Sum(l => l.Amount).ToString("C")</span>
                                     </span>
-                                    @if (group.Key == PlanAction.SetAside)
+                                    @if (!isPayNow)
                                     {
                                         <button class="btn btn-sm btn-link p-0 small" @onclick="() => Toggle(cardKey)">
                                             @(showLines ? "Hide" : $"Show {group.Count()} item{(group.Count() == 1 ? "" : "s")}")
@@ -301,6 +348,8 @@ else
     {
         if (UserId == 0 || _loadedVersion == Version) return;
         _loadedVersion = Version;
+        // Bring the payday transfers to set-aside accounts up to date with bills, debts and income first.
+        await PlanSvc.PushSetAsideTransfersAsync(UserId);
         _plan = await PlanSvc.GetAsync(UserId, DateOnly.FromDateTime(DateTime.Today));
     }
 
