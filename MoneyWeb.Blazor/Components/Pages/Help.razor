@@ -10,21 +10,72 @@
     <PageTitle>Help – MoneyWeb</PageTitle>
 
     <h1>Help</h1>
-    <p class="text-muted">How MoneyWeb works, and how to get the most out of it.</p>
 
-    <div class="row g-3">
-        @foreach (var a in Articles.All)
-        {
-            <div class="col-md-6">
-                <a class="card h-100 text-decoration-none text-body help-card" href="/help/@a.Slug">
-                    <div class="card-body">
-                        <h2 class="h5 card-title">@a.Title</h2>
-                        <p class="card-text text-muted small mb-0">@a.Summary</p>
-                    </div>
-                </a>
-            </div>
-        }
+    <div class="card border-primary-subtle bg-primary-subtle mb-3 help-intro">
+        <div class="card-body">
+            <h2 class="h6 fw-semibold mb-1">What MoneyWeb is</h2>
+            <p class="mb-0">
+                MoneyWeb plans the money you haven't spent yet. Instead of only tracking where money went, it looks ahead:
+                every bill, debt payment and savings goal is split between your income sources, so each check you get has
+                a job, and you can see how much is really <strong>safe to spend</strong> without coming up short. It's
+                built to help you stop living paycheck to paycheck and get out of debt.
+                <a href="/help/whats-new">See what it does and what's new →</a>
+            </p>
+        </div>
     </div>
+
+    <form method="get" action="/help" class="mb-4 help-search" role="search">
+        <div class="input-group">
+            <input type="search" name="q" value="@Q" class="form-control" placeholder="Search help, e.g. set-aside, past due, safe to spend"
+                   aria-label="Search help" />
+            <button class="btn btn-primary" type="submit">Search</button>
+        </div>
+    </form>
+
+    @if (!string.IsNullOrWhiteSpace(Q))
+    {
+        var results = Articles.Search(Q);
+        <h2 class="h5">@ResultsHeading(results.Count)</h2>
+        @if (results.Count == 0)
+        {
+            <p class="text-muted">Try fewer or different words. <a href="/help">Show all articles</a>.</p>
+        }
+        else
+        {
+            <div class="list-group mb-3">
+                @foreach (var r in results)
+                {
+                    <a class="list-group-item list-group-item-action" href="@LinkTo(r)">
+                        <div class="fw-semibold">
+                            @r.Section.Heading
+                            @if (r.Section.Anchor is not null)
+                            {
+                                <span class="text-muted fw-normal small">· @r.Article.Title</span>
+                            }
+                        </div>
+                        <div class="small text-muted">@r.Snippet</div>
+                    </a>
+                }
+            </div>
+            <p><a href="/help">Show all articles</a></p>
+        }
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var a in Articles.All)
+            {
+                <div class="col-md-6">
+                    <a class="card h-100 text-decoration-none text-body help-card" href="/help/@a.Slug">
+                        <div class="card-body">
+                            <h2 class="h5 card-title">@a.Title</h2>
+                            <p class="card-text text-muted small mb-0">@a.Summary</p>
+                        </div>
+                    </a>
+                </div>
+            }
+        </div>
+    }
 }
 else if (Articles.Find(Slug) is { } article)
 {
@@ -51,4 +102,13 @@ else
 
 @code {
     [Parameter] public string? Slug { get; set; }
+
+    /// <summary>The search, from ?q= (a plain GET form, so it works on this static page).</summary>
+    [SupplyParameterFromQuery] public string? Q { get; set; }
+
+    private static string LinkTo(HelpSearchResult r) =>
+        $"/help/{r.Article.Slug}" + (r.Section.Anchor is null ? "" : "#" + r.Section.Anchor);
+
+    private string ResultsHeading(int count) =>
+        (count == 0 ? "No results" : count == 1 ? "1 result" : $"{count} results") + $" for “{Q?.Trim()}”";
 }
