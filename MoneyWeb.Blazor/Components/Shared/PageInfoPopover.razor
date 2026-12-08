@@ -1,22 +1,51 @@
 @inject IJSRuntime JS
 
+@* A small help marker that opens a popover on click:
+     Kind="Info"      (i)  what this is
+     Kind="Important" (!)  something not to miss
+     Kind="Question"  (?)  an answer to a common question
+   HelpSlug, when set, adds a "More help" link to a Help article (/help/{HelpSlug}); it can include a #section. *@
 <button @ref="_btn"
         type="button"
-        tabindex="0"
-        class="btn btn-link p-0 ms-2 text-muted page-info-btn align-middle"
-        aria-label="@Title info">
-    <i class="bi bi-info-circle"></i>
+        class="btn btn-link p-0 ms-2 page-info-btn @KindClass align-middle"
+        aria-label="@AriaLabel">
+    <i class="bi @IconClass"></i>
 </button>
 
 @code {
+    public enum HelpKind { Info, Important, Question }
+
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter, EditorRequired] public string Content { get; set; } = "";
+    [Parameter] public HelpKind Kind { get; set; } = HelpKind.Info;
+    [Parameter] public string? HelpSlug { get; set; }
 
     private ElementReference _btn;
+
+    private string IconClass => Kind switch
+    {
+        HelpKind.Important => "bi-exclamation-circle",
+        HelpKind.Question  => "bi-question-circle",
+        _                  => "bi-info-circle"
+    };
+
+    private string KindClass => Kind switch
+    {
+        HelpKind.Important => "page-info-important",
+        HelpKind.Question  => "page-info-question",
+        _                  => "text-muted"
+    };
+
+    private string AriaLabel => Kind switch
+    {
+        HelpKind.Important => $"Important: {Title}",
+        HelpKind.Question  => $"Question: {Title}",
+        _                  => $"{Title} info"
+    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
-            await JS.InvokeVoidAsync("initPopover", _btn, Title, Content);
+            await JS.InvokeVoidAsync("initPopover", _btn, Title, Content, HelpSlug is null ? null : $"/help/{HelpSlug}");
     }
 }
