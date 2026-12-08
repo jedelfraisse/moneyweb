@@ -1,0 +1,20 @@
+@using MoneyWeb.Blazor.Services
+@* "What MoneyWeb is" — the same words on the Help page and the home page (text lives in SiteFeatures.WhatItIs). *@
+
+<div class="card border-primary-subtle bg-primary-subtle @Class">
+    <div class="card-body">
+        <h2 class="h6 fw-semibold mb-1">What MoneyWeb is</h2>
+        <p class="mb-0">
+            @SiteFeatures.WhatItIs
+            @if (ShowLink)
+            {
+                <a href="/help/whats-new" class="ms-1">See what it does and what's new →</a>
+            }
+        </p>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public bool ShowLink { get; set; } = true;
+}

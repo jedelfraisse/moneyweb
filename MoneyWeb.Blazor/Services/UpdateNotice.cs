@@ -56,7 +56,8 @@ public class ActiveCircuitTracker
         + _circuits.Values.Count(string.IsNullOrEmpty);
 }
 
-public class TrackingCircuitHandler(ActiveCircuitTracker tracker, AuthenticationStateProvider auth) : CircuitHandler
+public class TrackingCircuitHandler(ActiveCircuitTracker tracker, AuthenticationStateProvider auth,
+    LiveSessions live, IHttpContextAccessor http) : CircuitHandler
 {
     public override async Task OnConnectionUpAsync(Circuit circuit, CancellationToken cancellationToken)
     {
@@ -71,17 +72,21 @@ public class TrackingCircuitHandler(ActiveCircuitTracker tracker, Authentication
             // No auth state on this circuit yet: count it as anonymous.
         }
         tracker.Set(circuit.Id, userId);
+        // The SignalR connection's own request: same cookie, IP and browser as the page (admin Live sessions).
+        live.CircuitUp(circuit.Id, http.HttpContext);
     }
 
     public override Task OnConnectionDownAsync(Circuit circuit, CancellationToken cancellationToken)
     {
         tracker.Remove(circuit.Id);
+        live.CircuitDown(circuit.Id);
         return Task.CompletedTask;
     }
 
     public override Task OnCircuitClosedAsync(Circuit circuit, CancellationToken cancellationToken)
     {
         tracker.Remove(circuit.Id);
+        live.CircuitDown(circuit.Id);
         return Task.CompletedTask;
     }
 }

@@ -221,8 +221,13 @@ else
         _          => _users
     };
 
+    // Lets links (e.g. the admin dashboard's "pending" count) open the page on one list: /admin/users?filter=pending
+    [SupplyParameterFromQuery(Name = "filter")] public string? Filter { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
+        if (Filter is "approved" or "pending" or "declined" or "admin")
+            _filter = Filter;
         _currentUser = await CurrentUserSvc.GetCurrentUserAsync();
         if (_currentUser?.IsAdmin == true)
             _users = (await UserRepo.GetAllAsync()).ToList();
