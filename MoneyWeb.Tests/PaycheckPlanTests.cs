@@ -108,7 +108,7 @@ public class PaycheckPlanTests
             new() { Id = 1, Name = "Hulu", Amount = 13, Frequency = BillFrequency.Monthly, DayDue = 10, DebtId = 10 },
             new() { Id = 2, Name = "Gym", Amount = 30, Frequency = BillFrequency.Monthly, DayDue = 10, DebtId = 11 }
         ];
-        var service = new PaycheckPlanService(null!, null!, null!, null!, null!, null!, null!, new DebtPayoffService());
+        var service = new PaycheckPlanService(null!, null!, null!, null!, null!, null!, null!, null!, null!, new DebtPayoffService());
 
         var obligations = service.BuildObligations(Today, bills, [payingCard, carryingCard], [], []);
 
@@ -130,7 +130,7 @@ public class PaycheckPlanTests
             ]
         };
         var fund = new SinkingFund { Id = 5, Name = "Property tax", MonthlyContribution = 300, IsActive = true };
-        var service = new PaycheckPlanService(null!, null!, null!, null!, null!, null!, null!, new DebtPayoffService());
+        var service = new PaycheckPlanService(null!, null!, null!, null!, null!, null!, null!, null!, null!, new DebtPayoffService());
 
         var obligations = service.BuildObligations(Today, [], [mortgage], [], [fund]);
 

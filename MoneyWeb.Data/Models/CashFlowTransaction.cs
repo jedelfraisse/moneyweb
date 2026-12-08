@@ -35,7 +35,11 @@ public enum TransactionCategory
     /// <summary>Paying off a bill that was charged to a credit card / line of credit: leaves the account that pays the
     /// card on the card's due date. ReferenceId is the bill. Clearing it doesn't record a bill occurrence — the charge
     /// itself already happened on the card.</summary>
-    CardCharge
+    CardCharge,
+    /// <summary>A paycheck's share of the big bills, moved to the set-aside account on payday: an outflow from the
+    /// account the paycheck lands in and a matching inflow to the set-aside account, on the same date. ReferenceId is
+    /// the income. Clearing or skipping one side does the same to the other.</summary>
+    SetAsideTransfer
 }
 
 /// <summary>

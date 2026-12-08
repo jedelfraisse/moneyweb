@@ -57,4 +57,33 @@ public class PaycheckCashCheckTests
         Assert.Equal(400m, allocation.Spendable);
         Assert.Equal(0m, allocation.HeldBack);
     }
+
+    [Fact]
+    public void Later_paychecks_assume_earlier_amounts_were_spent()
+    {
+        // $1,000 now; paychecks Dec 4 (+$500) and Dec 15 (+$500); a $1,200 bill on Dec 10.
+        // Each plan says $400 is free. Dec 4 alone: lowest is $300 on Dec 10, so it can spend $300.
+        // Dec 15 alone would see $300 still there plus its $500, but Dec 4's $300 was spent, so it sees $500.
+        var timeline = CashTimeline.Build(1000,
+            [Line(12, 4, 500), Line(12, 10, -1200), Line(12, 15, 500)], Today, new DateOnly(2027, 1, 31));
+        List<Paycheck> paychecks =
+        [
+            new(new DateOnly(2026, 12, 4), "Job", 500, false),
+            new(new DateOnly(2026, 12, 15), "Job", 500, false),
+            new(new DateOnly(2027, 1, 4), "Job", 500, false),
+            new(new DateOnly(2027, 1, 15), "Job", 500, false)
+        ];
+        PaycheckAllocation Plan(Paycheck p) => new(p, 0.1m,
+            [new PlanLine(new Obligation(ObligationKind.Bill, 1, "Rent", 1000, PlanAction.SetAside, null), 100)]);
+
+        var checkedPlan = PaycheckPlanService.ApplyCashLimits(paychecks.Take(2).Select(Plan), paychecks, timeline, Today);
+
+        Assert.Equal(300m, checkedPlan[0].Spendable);
+        Assert.Equal(0m, checkedPlan[0].EarlierSpending);
+        Assert.Equal(300m, checkedPlan[1].EarlierSpending);
+        Assert.Equal(400m, checkedPlan[1].Spendable);   // lowest after Dec 15 is $800 - $300 = $500, plan caps at $400
+        // Spending both never goes below zero: $300 + $400 = $700 against a low of $300 by Dec 10 and $800 after Dec 15.
+        Assert.True(timeline.Lowest(Today, new DateOnly(2026, 12, 14)).Balance - 300 >= 0);
+        Assert.True(timeline.Lowest(new DateOnly(2026, 12, 15), new DateOnly(2027, 1, 14)).Balance - 700 >= 0);
+    }
 }

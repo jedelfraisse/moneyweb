@@ -56,6 +56,15 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
             """, new { ReferenceId = referenceId, UserId = userId, Category = (int)category });
     }
 
+    public async Task DeleteProjectedForCategoryAsync(int userId, TransactionCategory category)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync("""
+            DELETE FROM CashFlowTransactions
+            WHERE UserId = @UserId AND Category = @Category AND IsProjected = 1 AND IsManualOverride = 0 AND IsSubmitted = 0
+            """, new { UserId = userId, Category = (int)category });
+    }
+
     public async Task DeleteProjectedForSourceUpToDateAsync(int referenceId, int userId, TransactionCategory category, DateOnly upToDate)
     {
         using var conn = Connect();
@@ -375,6 +384,7 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
             OR
             (cft.ReferenceId IS NOT NULL AND cft.Category IN ({(int)TransactionCategory.Bill}, {(int)TransactionCategory.CardCharge}) AND NOT EXISTS (SELECT 1 FROM Bills b WHERE b.Id = cft.ReferenceId))
             OR
+            (cft.ReferenceId IS NOT NULL AND cft.Category = {(int)TransactionCategory.SetAsideTransfer} AND NOT EXISTS (SELECT 1 FROM Income i WHERE i.Id = cft.ReferenceId))            OR
             NOT EXISTS (SELECT 1 FROM BankAccounts a WHERE a.Id = cft.BankAccountId)
           )
         """;

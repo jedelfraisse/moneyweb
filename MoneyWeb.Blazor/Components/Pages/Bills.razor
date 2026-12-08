@@ -13,6 +13,7 @@
 @inject IBillCashFlowSyncService SyncSvc
 @inject IBillPaymentService BillPaymentSvc
 @inject BillProjectionService BillProjection
+@inject IPaycheckPlanService PlanSvc
 @inject SqidsEncoder<int> Sqids
 
 <PageTitle>Bills – MoneyWeb</PageTitle>
@@ -457,7 +458,7 @@ else
                                     <optgroup label="Bank accounts">
                                         @foreach (var acct in _bankAccounts)
                                         {
-                                            <option value="@($"{BankPrefix}{acct.Id}")">@acct.Name</option>
+                                            <option value="@($"{BankPrefix}{acct.Id}")">@acct.Name@(acct.IsSetAsideAccount ? " · set-aside for big bills" : "")</option>
                                         }
                                     </optgroup>
                                 }
@@ -917,6 +918,8 @@ else
         var saved = _bills.FirstOrDefault(b => b.Id == _editing.Id);
         if (saved is not null)
             await SyncSvc.SyncAsync(saved, user.Id);
+        // The payday transfers depend on which bills are paid from a set-aside account.
+        await PlanSvc.PushSetAsideTransfersAsync(user.Id);
     }
 
     // ── Delete ──────────────────────────────────────────────────────

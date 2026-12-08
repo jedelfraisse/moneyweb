@@ -51,4 +51,7 @@ public class CashFlowUndoSnapshot
     public DateOnly? OccurrencePayDate { get; set; }
     public int? LinkedOccurrenceId { get; set; }
     public List<BillOccurrence> OccurrencesBefore { get; set; } = [];
+
+    /// <summary>The other side of a set-aside transfer, cleared or skipped along with it.</summary>
+    public CashFlowTransaction? PairedTransaction { get; set; }
 }

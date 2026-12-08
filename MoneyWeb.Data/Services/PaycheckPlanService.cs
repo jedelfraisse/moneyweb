@@ -10,7 +10,10 @@ public enum PlanAction { PayNow, SetAside }
 
 /// <summary>Something income has to cover every month: a bill, a debt payment, a sinking-fund contribution, or the
 /// payoff of a bill charged to a card.</summary>
-public record Obligation(ObligationKind Kind, int SourceId, string Name, decimal Monthly, PlanAction Action, DateOnly? NextDue);
+/// <param name="MoveToAccountId">Set when it's paid from a set-aside account: each paycheck moves its share there on
+/// payday instead of keeping it in the account it lands in.</param>
+public record Obligation(ObligationKind Kind, int SourceId, string Name, decimal Monthly, PlanAction Action, DateOnly? NextDue,
+    int? MoveToAccountId = null);
 
 /// <summary>One expected paycheck. An extra paycheck is one beyond the regular count for its month (a bi-weekly
 /// third, a weekly fifth): the plan doesn't count on it, so all of it is free for debt or a buffer.</summary>
@@ -21,16 +24,32 @@ public record PlanLine(Obligation Obligation, decimal Amount);
 /// <param name="CashLimit">Most cash flow allows spending from this paycheck: the lowest projected checking/savings
 /// total from its payday until the paycheck after the next one (never below zero). Null when there are no accounts.</param>
 /// <param name="LowPointDate">When that lowest balance happens.</param>
-/// <param name="LowPointBalance">The lowest projected balance itself (can be negative).</param>
+/// <param name="LowPointBalance">The lowest projected balance itself, after earlier paychecks' spending (can be negative).</param>
+/// <param name="EarlierSpending">What earlier paychecks' cards say can be spent; assumed spent when checking this one,
+/// so every card's amount can be spent together.</param>
 public record PaycheckAllocation(Paycheck Paycheck, decimal ShareOfMonth, IReadOnlyList<PlanLine> Lines,
-    decimal? CashLimit = null, DateOnly? LowPointDate = null, decimal? LowPointBalance = null)
+    decimal? CashLimit = null, DateOnly? LowPointDate = null, decimal? LowPointBalance = null, decimal EarlierSpending = 0)
 {
     public decimal PayNowTotal => Lines.Where(l => l.Obligation.Action == PlanAction.PayNow).Sum(l => l.Amount);
     public decimal SetAsideTotal => Lines.Where(l => l.Obligation.Action == PlanAction.SetAside).Sum(l => l.Amount);
 
+    /// <summary>What to move to each set-aside account on payday: one lump sum, this paycheck's share of the bills
+    /// paid from it, rounded up to whole dollars (easy to set up as a repeating transfer, and a small cushion).</summary>
+    public IReadOnlyList<(int AccountId, decimal Amount)> Moves => Lines
+        .Where(l => l.Obligation.MoveToAccountId is not null)
+        .GroupBy(l => l.Obligation.MoveToAccountId!.Value)
+        .Select(g => (g.Key, RoundUpMove(g.Sum(l => l.Amount))))
+        .ToList();
+
+    /// <summary>The cents added by rounding the moves up: they go to the set-aside account too, so they aren't spendable.</summary>
+    public decimal MoveRoundUp => Moves.Sum(m => m.Amount)
+        - Lines.Where(l => l.Obligation.MoveToAccountId is not null).Sum(l => l.Amount);
+
+    public static decimal RoundUpMove(decimal amount) => Math.Ceiling(amount);
+
     /// <summary>What the plan leaves of the paycheck after its share of every bill and debt — once set-asides have
     /// built up. For gas, groceries and the rest.</summary>
-    public decimal SafeToSpend => Paycheck.Amount - PayNowTotal - SetAsideTotal;
+    public decimal SafeToSpend => Paycheck.Amount - PayNowTotal - SetAsideTotal - MoveRoundUp;
 
     /// <summary>What can actually be spent from this paycheck now: the plan's amount, capped by what cash flow allows
     /// (bills coming out before later paychecks may need part or all of it while set-asides are still building up).</summary>
@@ -38,6 +57,16 @@ public record PaycheckAllocation(Paycheck Paycheck, decimal ShareOfMonth, IReadO
 
     /// <summary>How much of the plan's safe-to-spend has to be held back for the bills cash flow shows coming.</summary>
     public decimal HeldBack => Math.Max(0, SafeToSpend - Spendable);
+}
+
+/// <summary>A set-aside account and whether it will have enough for the bills paid from it.</summary>
+/// <param name="LowBalance">Lowest projected balance (with the payday transfers) over the plan's horizon; negative
+/// means a bill will find it short — set-asides haven't built up yet, so move the difference now.</param>
+/// <param name="ComingOut">Bills and payments from this account in the next month.</param>
+public record SetAsideAccountStatus(int AccountId, string Name, decimal Balance, DateOnly LowDate, decimal LowBalance,
+    IReadOnlyList<CashLine> ComingOut)
+{
+    public decimal Short => Math.Max(0, -LowBalance);
 }
 
 /// <summary>A pending cash-flow entry on a checking/savings account.</summary>
@@ -71,6 +100,10 @@ public class PaycheckPlan
     public DateOnly? SafeToSpendThrough { get; init; }
     public bool HasMortgage { get; init; }
 
+    /// <summary>Accounts marked for big bills. Their balance isn't counted as safe to spend.</summary>
+    public IReadOnlyList<SetAsideAccountStatus> SetAsideAccounts { get; init; } = [];
+    public string AccountName(int id) => SetAsideAccounts.FirstOrDefault(a => a.AccountId == id)?.Name ?? "the set-aside account";
+
     /// <summary>Bills, debt payments and other money still to come out of checking/savings, from today through
     /// <see cref="SafeToSpendThrough"/> (transfers into savings left out). Overdue ones are dated before today.</summary>
     public IReadOnlyList<CashLine> StillToComeOut { get; init; } = [];
@@ -84,6 +117,13 @@ public class PaycheckPlan
 public interface IPaycheckPlanService
 {
     Task<PaycheckPlan> GetAsync(int userId, DateOnly today);
+
+    /// <summary>
+    /// Regenerates the payday transfers to set-aside accounts in cash flow: for each paycheck, its share of the bills
+    /// and debts paid from each set-aside account, moved from the account the paycheck lands in. Entries the user
+    /// edited, submitted, cleared or skipped are left alone. Removes them all when no account is marked.
+    /// </summary>
+    Task PushSetAsideTransfersAsync(int userId);
 }
 
 /// <summary>
@@ -99,9 +139,13 @@ public class PaycheckPlanService(
     ISinkingFundRepository fundRepo,
     IBankAccountRepository accountRepo,
     ICashFlowRepository cfRepo,
+    ICashFlowActionLogRepository actionLogRepo,
+    IUserRepository userRepo,
     DebtPayoffService payoff) : IPaycheckPlanService
 {
     private const int HorizonDays = 62;
+
+    public const string TransferOutPrefix = "Set aside for big bills: ";
 
     public async Task<PaycheckPlan> GetAsync(int userId, DateOnly today)
     {
@@ -113,7 +157,9 @@ public class PaycheckPlanService(
         var bills = (await billRepo.GetAllAsync(userId, activeOnly: true)).ToList();
         var funds = (await fundRepo.GetAllAsync(userId, activeOnly: true)).ToList();
 
-        var obligations = BuildObligations(today, bills, debts, groups, funds);
+        var accounts = (await accountRepo.GetAllAsync(userId)).ToList();
+        var setAsideIds = SetAsideAccountIds(accounts);
+        var obligations = BuildObligations(today, bills, debts, groups, funds, setAsideIds);
         var paychecks = Paychecks(incomes, today, today.AddDays(HorizonDays));
         var planned = PlannedMonthlyIncome(incomes);
         var allocations = Allocate(paychecks, obligations, planned);
@@ -122,17 +168,22 @@ public class PaycheckPlanService(
         // Today through the day before the paycheck after next: what today's money has to carry.
         var through = WindowEnd(paychecks, today, today);
 
-        var cash = await LoadCashAsync(userId, today, today.AddDays(HorizonDays), excludedIncomeIds);
+        // Spending money: checking/savings except set-aside accounts. Their money is spoken for, and the payday
+        // transfers into them show up here as money going out.
+        var cash = await LoadCashAsync(userId, accounts.Where(a => !setAsideIds.Contains(a.Id)), today, today.AddDays(HorizonDays), excludedIncomeIds);
+        var setAsideStatus = new List<SetAsideAccountStatus>();
+        foreach (var account in accounts.Where(a => setAsideIds.Contains(a.Id)))
+        {
+            var own = await LoadCashAsync(userId, [account], today, today.AddDays(HorizonDays), excludedIncomeIds);
+            var (lowDate, low) = own.Timeline.Lowest(today, today.AddDays(HorizonDays));
+            setAsideStatus.Add(new SetAsideAccountStatus(account.Id, account.Name, account.CurrentBalance, lowDate, low,
+                own.Lines.Where(l => l.Amount < 0 && l.Date <= today.AddMonths(1)).OrderBy(l => l.Date).ThenBy(l => l.Description).ToList()));
+        }
         decimal? safeNow = null;
         if (cash.HasAccounts)
         {
             safeNow = cash.Timeline.Lowest(today, through).Balance;
-            allocations = allocations.Select(a =>
-            {
-                var from = a.Paycheck.Date < today ? today : a.Paycheck.Date;
-                var (date, low) = cash.Timeline.Lowest(from, WindowEnd(paychecks, a.Paycheck.Date, today));
-                return a with { CashLimit = Math.Max(0, low), LowPointDate = date, LowPointBalance = low };
-            }).ToList();
+            allocations = ApplyCashLimits(allocations, paychecks, cash.Timeline, today);
         }
 
         return new PaycheckPlan
@@ -149,6 +200,7 @@ public class PaycheckPlanService(
             SafeToSpendNow = safeNow,
             SafeToSpendThrough = cash.HasAccounts ? through : null,
             HasMortgage = debts.Any(d => d.DebtType == DebtType.Mortgage && d.Balance > 0),
+            SetAsideAccounts = setAsideStatus,
             StillToComeOut = cash.Lines
                 .Where(l => l.Amount < 0 && l.Date <= through && l.Category != TransactionCategory.SinkingFundContribution)
                 .OrderBy(l => l.Date).ThenBy(l => l.Description).ToList(),
@@ -156,11 +208,20 @@ public class PaycheckPlanService(
         };
     }
 
+    public static HashSet<int> SetAsideAccountIds(IEnumerable<BankAccount> accounts) =>
+        accounts.Where(a => a.IsSetAsideAccount && a.AccountType is AccountType.Checking or AccountType.Savings).Select(a => a.Id).ToHashSet();
+
     public List<Obligation> BuildObligations(
-        DateOnly today, IEnumerable<Bill> bills, IReadOnlyList<Debt> debts, IEnumerable<DebtGroup> groups, IEnumerable<SinkingFund> funds)
+        DateOnly today, IEnumerable<Bill> bills, IReadOnlyList<Debt> debts, IEnumerable<DebtGroup> groups, IEnumerable<SinkingFund> funds,
+        IReadOnlySet<int>? setAsideAccountIds = null)
     {
         var result = new List<Obligation>();
         var debtById = debts.ToDictionary(d => d.Id);
+        var groupList = groups.ToList();
+        var groupAccount = groupList.ToDictionary(g => g.Id, g => g.BankAccountId);
+        // A debt is paid from its own account, or its group's (as debt projections do).
+        int? DebtAccount(Debt d) => d.BankAccountId ?? (d.GroupId is { } gid ? groupAccount.GetValueOrDefault(gid) : null);
+        int? MoveTo(int? accountId) => accountId is { } a && setAsideAccountIds?.Contains(a) == true ? a : null;
 
         foreach (var bill in bills.Where(b => b.Amount > 0))
         {
@@ -170,18 +231,18 @@ public class PaycheckPlanService(
                 // Charges carried on the card are covered by the card's own payment instead.
                 if (debtById.TryGetValue(cardId, out var card) && card.PayOffChargesMonthly)
                     result.Add(new Obligation(ObligationKind.CardPayoff, bill.Id, $"{bill.Name} (via {card.Name})", bill.MonthlyEquivalent,
-                        PlanAction.SetAside, card.CardPaymentDateFor(bill.UpcomingDueDate(today))));
+                        PlanAction.SetAside, card.CardPaymentDateFor(bill.UpcomingDueDate(today)), MoveTo(DebtAccount(card))));
                 continue;
             }
             result.Add(new Obligation(ObligationKind.Bill, bill.Id, bill.Name, bill.MonthlyEquivalent,
                 bill.PaymentFlexibility == PaymentFlexibility.PartsEarly ? PlanAction.PayNow : PlanAction.SetAside,
-                bill.UpcomingDueDate(today)));
+                bill.UpcomingDueDate(today), MoveTo(bill.BankAccountId)));
         }
 
         // Debts: a group's strategy decides each debt's payment; ungrouped debts pay their minimum. Fees saved for by a
         // sinking fund are left out here — the fund's contribution is counted instead.
         var payments = new Dictionary<int, decimal>();
-        foreach (var group in groups)
+        foreach (var group in groupList)
         {
             var groupDebts = debts.Where(d => d.GroupId == group.Id).ToList();
             if (groupDebts.Count == 0) continue;
@@ -196,7 +257,7 @@ public class PaycheckPlanService(
             if (monthly <= 0) continue;
             result.Add(new Obligation(ObligationKind.Debt, debt.Id, debt.Name, Math.Round(monthly, 2),
                 debt.PaymentFlexibility == PaymentFlexibility.PartsEarly ? PlanAction.PayNow : PlanAction.SetAside,
-                debt.NextPaymentDate));
+                debt.NextPaymentDate, MoveTo(DebtAccount(debt))));
         }
 
         // A sinking fund's contribution moves once a month in full, so like any full-amount item each paycheck sets
@@ -268,14 +329,104 @@ public class PaycheckPlanService(
             return new PaycheckAllocation(p, share, lines);
         }).ToList();
 
+    public async Task PushSetAsideTransfersAsync(int userId)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var accounts = (await accountRepo.GetAllAsync(userId)).ToList();
+        var setAsideIds = SetAsideAccountIds(accounts);
+        var names = accounts.ToDictionary(a => a.Id, a => a.Name);
+
+        await cfRepo.DeleteProjectedForCategoryAsync(userId, TransactionCategory.SetAsideTransfer);
+        if (setAsideIds.Count == 0) return;
+
+        var incomes = (await incomeRepo.GetAllAsync(userId, activeOnly: true)).Where(i => i.IncludeInPlan).ToList();
+        var obligations = BuildObligations(today,
+            await billRepo.GetAllAsync(userId, activeOnly: true),
+            (await debtRepo.GetAllAsync(userId, activeOnly: true)).ToList(),
+            await groupRepo.GetAllAsync(userId),
+            await fundRepo.GetAllAsync(userId, activeOnly: true),
+            setAsideIds);
+        var horizonMonths = Math.Clamp((await userRepo.GetByIdAsync(userId))?.CashFlowHorizonMonths ?? 12, 1, 60);
+
+        // Transfers the user kept (edited/submitted, so not deleted above) or already cleared/skipped aren't re-created.
+        var kept = (await cfRepo.GetProjectedForCategoryAsync(userId, TransactionCategory.SetAsideTransfer))
+            .Select(t => (t.BankAccountId, t.TransactionDate, t.Description)).ToHashSet();
+        var done = (await actionLogRepo.GetRecentAsync(userId, null))
+            .Select(l => (l.BankAccountId, l.TransactionDate, l.Description)).ToHashSet();
+
+        bool Handled(CashFlowTransaction r) => kept.Contains((r.BankAccountId, r.TransactionDate, r.Description))
+                                               || done.Contains((r.BankAccountId, r.TransactionDate, r.Description));
+        // Transfers come in (out, in) pairs: if either side was kept or cleared, leave the whole pair out.
+        var rows = SetAsideTransfers(userId, incomes, obligations, PlannedMonthlyIncome(incomes), names, today, today.AddMonths(horizonMonths))
+            .Chunk(2).Where(pair => !pair.Any(Handled)).SelectMany(pair => pair).ToList();
+        if (rows.Count > 0) await cfRepo.BulkInsertProjectedAsync(rows);
+    }
+
+    /// <summary>The payday transfers to set-aside accounts: for each regular paycheck, its share of the obligations
+    /// paid from each set-aside account (extra paychecks carry no share). Pairs of entries, always out then in: out of
+    /// the account the paycheck lands in, into the set-aside account. None when the paycheck already lands in that account.</summary>
+    public static List<CashFlowTransaction> SetAsideTransfers(int userId, IEnumerable<Income> incomes, IReadOnlyList<Obligation> obligations,
+        decimal plannedMonthlyIncome, IReadOnlyDictionary<int, string> accountNames, DateOnly today, DateOnly to)
+    {
+        var result = new List<CashFlowTransaction>();
+        if (plannedMonthlyIncome <= 0) return result;
+        var monthlyByAccount = obligations.Where(o => o.MoveToAccountId is not null)
+            .GroupBy(o => o.MoveToAccountId!.Value).ToDictionary(g => g.Key, g => g.ToList());
+        foreach (var income in incomes.Where(i => i.BankAccountId is not null))
+        foreach (var pay in Paychecks([income], today, to).Where(p => p.Date >= income.NextPaymentDate))
+        {
+            var share = pay.IsExtra ? 0m : pay.Amount / plannedMonthlyIncome;
+            foreach (var (accountId, items) in monthlyByAccount)
+            {
+                if (accountId == income.BankAccountId) continue;
+                var amount = PaycheckAllocation.RoundUpMove(items.Sum(o => Math.Round(o.Monthly * share, 2)));
+                if (amount <= 0) continue;
+                var to_ = accountNames.GetValueOrDefault(accountId, "set-aside account");
+                result.Add(new CashFlowTransaction
+                {
+                    UserId = userId, BankAccountId = income.BankAccountId!.Value, TransactionDate = pay.Date,
+                    Description = $"{TransferOutPrefix}{income.Name} to {to_}", Amount = -amount,
+                    Category = TransactionCategory.SetAsideTransfer, ReferenceId = income.Id, IsProjected = true
+                });
+                result.Add(new CashFlowTransaction
+                {
+                    UserId = userId, BankAccountId = accountId, TransactionDate = pay.Date,
+                    Description = $"{TransferOutPrefix}from {income.Name}", Amount = amount,
+                    Category = TransactionCategory.SetAsideTransfer, ReferenceId = income.Id, IsProjected = true
+                });
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Caps each paycheck's safe-to-spend by cash flow, in date order, assuming every earlier paycheck's amount was
+    /// spent on its payday. Each check covers its payday through the day before the paycheck after next, so together
+    /// they cover every day: spending all the amounts shown never takes the balance below zero.
+    /// </summary>
+    public static List<PaycheckAllocation> ApplyCashLimits(
+        IEnumerable<PaycheckAllocation> allocations, IReadOnlyList<Paycheck> paychecks, CashTimeline timeline, DateOnly today)
+    {
+        var result = new List<PaycheckAllocation>();
+        var spent = 0m;
+        foreach (var a in allocations.OrderBy(a => a.Paycheck.Date).ThenBy(a => a.Paycheck.IncomeName))
+        {
+            var from = a.Paycheck.Date < today ? today : a.Paycheck.Date;
+            var (date, low) = timeline.Lowest(from, WindowEnd(paychecks, a.Paycheck.Date, today));
+            var checkedAllocation = a with { CashLimit = Math.Max(0, low - spent), LowPointDate = date, LowPointBalance = low - spent, EarlierSpending = spent };
+            spent += Math.Max(0, checkedAllocation.Spendable);
+            result.Add(checkedAllocation);
+        }
+        return result;
+    }
+
     private record CashData(bool HasAccounts, CashTimeline Timeline, List<CashLine> Lines);
 
-    /// <summary>Checking/savings balances and their pending cash flow through <paramref name="to"/> — except income left
-    /// out of the plan, which isn't counted on.</summary>
-    private async Task<CashData> LoadCashAsync(int userId, DateOnly today, DateOnly to, HashSet<int> excludedIncomeIds)
+    /// <summary>The given accounts' checking/savings balances and their pending cash flow through <paramref name="to"/>
+    /// — except income left out of the plan, which isn't counted on.</summary>
+    private async Task<CashData> LoadCashAsync(int userId, IEnumerable<BankAccount> fromAccounts, DateOnly today, DateOnly to, HashSet<int> excludedIncomeIds)
     {
-        var accounts = (await accountRepo.GetAllAsync(userId))
-            .Where(a => a.AccountType is AccountType.Checking or AccountType.Savings).ToList();
+        var accounts = fromAccounts.Where(a => a.AccountType is AccountType.Checking or AccountType.Savings).ToList();
         if (accounts.Count == 0) return new CashData(false, CashTimeline.Build(0, [], today, today), []);
 
         var lines = new List<CashLine>();

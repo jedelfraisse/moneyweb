@@ -95,6 +95,14 @@ public class CashFlowActionService(
             else await billRepo.DeleteOccurrenceByBillAndPayDateAsync(billId, userId, tx.TransactionDate);
         }
 
+        else if (tx.Category == TransactionCategory.SetAsideTransfer && tx.ReferenceId is { } transferIncomeId)
+        {
+            // A transfer to the set-aside account is two entries (out and in): both happen, or neither does.
+            snap.PairedTransaction = (await cfRepo.GetForSourceAsync(transferIncomeId, userId, TransactionCategory.SetAsideTransfer))
+                .FirstOrDefault(t => t.Id != tx.Id && t.TransactionDate == tx.TransactionDate && t.Amount == -tx.Amount);
+            if (snap.PairedTransaction is { } pair) await cfRepo.DeleteAsync(pair.Id, userId);
+        }
+
         await cfRepo.DeleteAsync(tx.Id, userId);
         return await LogAsync(tx, userId, clearing, snap);
     }
@@ -141,6 +149,7 @@ public class CashFlowActionService(
             await billRepo.RestoreCardPaidThroughAsync(cardBillId, userId, snap.CardPaidThroughAfter, snap.CardPaidThroughBefore);
 
         await cfRepo.RestoreAsync(tx);
+        if (snap.PairedTransaction is { } pairedTx) await cfRepo.RestoreAsync(pairedTx);
 
         if (snap.DebtPaymentCleared && tx.ReferenceId is { } debtId)
         {
