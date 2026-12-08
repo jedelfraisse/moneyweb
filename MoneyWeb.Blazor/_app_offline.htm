@@ -3,18 +3,49 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
     <title>MoneyWeb – Updating</title>
+    <!-- While this file is in the site folder (as app_offline.htm), IIS answers every request with it (503).
+         Inline CSS/JS only: nothing else from the site can load. Checks every 5 seconds and reloads when the site
+         is back, keeping the URL. See docs/deploy/graceful-publish.md. -->
     <style>
-        body { font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #f8f9fa; }
-        .box { text-align: center; padding: 2rem; max-width: 400px; }
-        h1 { font-size: 1.5rem; color: #343a40; }
-        p { color: #6c757d; }
+        body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1.5rem; box-sizing: border-box; background: #f8f9fa; }
+        .box { text-align: center; max-width: 420px; }
+        .spinner { width: 48px; height: 48px; margin: 0 auto 1.5rem; border-radius: 50%; border: 5px solid #dee2e6; border-top-color: #0d6efd; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+        h1 { font-size: 1.5rem; color: #343a40; margin: 0 0 .75rem; }
+        p { color: #6c757d; margin: 0 0 .5rem; line-height: 1.5; }
+        .still { min-height: 1.5em; font-size: .9rem; }
     </style>
 </head>
 <body>
-    <div class="box">
+    <main class="box" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
         <h1>MoneyWeb is updating</h1>
-        <p>We'll be back in just a moment. Thank you for your patience.</p>
-    </div>
+        <p>This usually takes about a minute.</p>
+        <p>No need to refresh: this page will come back on its own.</p>
+        <p class="still" id="still"></p>
+    </main>
+    <script>
+        (function () {
+            var started = Date.now();
+            function schedule() {
+                var secs = Math.round((Date.now() - started) / 1000);
+                if (secs >= 60) {
+                    var mins = Math.max(1, Math.round(secs / 60));
+                    document.getElementById('still').textContent = 'Still updating (' + mins + ' min)…';
+                }
+                setTimeout(check, 5000);
+            }
+            function check() {
+                // redirect: "manual" makes a redirect (e.g. to sign-in) count as "the site is up".
+                fetch(location.href, { cache: 'no-store', redirect: 'manual' })
+                    .then(function (r) { if (r.status !== 503) location.reload(); else schedule(); })
+                    .catch(schedule);
+            }
+            schedule();
+        })();
+    </script>
 </body>
 </html>

@@ -8,12 +8,46 @@ retryButton.addEventListener("click", retry);
 const resumeButton = document.getElementById("components-resume-button");
 resumeButton.addEventListener("click", resume);
 
+// Graceful publish (docs/deploy/graceful-publish.md): say when the drop is an update — the update banner was
+// showing, or the site answers 503 (app_offline.htm is up) — and once Blazor gives up retrying, poll /health and
+// reload as soon as the site is back. The reload keeps the URL.
+const updateNote = document.getElementById("components-update-note");
+let healthPoll = null;
+
+function explain() {
+    if (document.querySelector(".update-notice-banner")) {
+        updateNote.hidden = false;
+        return;
+    }
+    fetch("/health", { cache: "no-store" })
+        .then(r => { if (r.status === 503) updateNote.hidden = false; })
+        .catch(() => { });
+}
+
+function pollHealth() {
+    if (healthPoll) return;
+    healthPoll = setInterval(() => {
+        fetch("/health", { cache: "no-store" })
+            .then(r => { if (r.ok) location.reload(); })
+            .catch(() => { });
+    }, 4000);
+}
+
+function stopPolling() {
+    if (healthPoll) { clearInterval(healthPoll); healthPoll = null; }
+    updateNote.hidden = true;
+}
+
 function handleReconnectStateChanged(event) {
     if (event.detail.state === "show") {
+        explain();
         reconnectModal.showModal();
     } else if (event.detail.state === "hide") {
+        stopPolling();
         reconnectModal.close();
     } else if (event.detail.state === "failed") {
+        explain();
+        pollHealth();
         document.addEventListener("visibilitychange", retryWhenDocumentBecomesVisible);
     } else if (event.detail.state === "rejected") {
         location.reload();
