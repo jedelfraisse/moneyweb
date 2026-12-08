@@ -20,6 +20,11 @@ next deploy.
    Lower `order` numbers are listed first.
 3. Write the article in plain Markdown below the header. Don't repeat the title as a `#` heading; the page shows it. Start sections at `##`.
 
+## What's new
+
+`whats-new.md` is the feature summary and change log that the early-development bar links to. When a feature ships,
+add a line under the current month in plain words for users (no internal details), and update the summary if needed.
+
 ## Notes
 
 - Raw HTML isn't allowed (it's shown as text), so stick to Markdown: headings, lists, bold, links, tables and code.

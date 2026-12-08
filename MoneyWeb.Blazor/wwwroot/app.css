@@ -318,3 +318,4 @@ h1:focus {
 .help-article th { background: var(--bs-tertiary-bg); }
 .help-article pre { background: var(--bs-tertiary-bg); padding: .75rem 1rem; border-radius: .375rem; overflow-x: auto; }
 .help-article blockquote { border-left: 4px solid var(--bs-border-color); padding-left: 1rem; color: var(--bs-secondary-color); }
+.plan-howto > summary { cursor: pointer; }
