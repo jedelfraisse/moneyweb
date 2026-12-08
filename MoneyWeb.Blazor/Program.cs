@@ -66,6 +66,10 @@ builder.Services.AddSingleton(new SqidsEncoder<int>(new SqidsOptions
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<UpdateNotice>();
 builder.Services.AddSingleton<ActiveCircuitTracker>();
+// Admin "Live sessions": who has the site open right now (in memory only).
+builder.Services.AddSingleton<LiveSessions>();
+builder.Services.AddHttpClient(nameof(IpLocations));
+builder.Services.AddSingleton<IpLocations>();
 builder.Services.AddSingleton<UpdateNoticeGate>();
 
 // Help section: Markdown articles in MoneyWeb.Blazor/Help, rendered once at startup.
@@ -110,10 +114,19 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// Live sessions: each page request (full load or enhanced navigation) gets the small session cookie and updates the
+// visitor's current page. Static files and the SignalR connection are skipped here.
+app.Use((context, next) =>
+{
+    context.RequestServices.GetRequiredService<LiveSessions>().SeenPage(context);
+    return next(context);
+});
+
 app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapAuthEndpoints();
+app.MapDemoEndpoints();
 
 // The Aspire defaults map /health only in Development. The deploy needs it in production too: it polls /health after
 // the upload (which is also what starts the app under IIS and runs migrations), and so do the offline and reconnect

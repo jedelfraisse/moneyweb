@@ -1,0 +1,213 @@
+@page "/admin/sessions"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@implements IAsyncDisposable
+@inject CurrentUserService CurrentUserSvc
+@inject LiveSessions Live
+@inject IpLocations Locations
+
+<PageTitle>Live sessions – Admin – MoneyWeb</PageTitle>
+
+@if (_admin is null)
+{
+    <p>Loading&hellip;</p>
+}
+else if (!_admin.IsAdmin)
+{
+    <div class="alert alert-danger">You don't have access to this page.</div>
+}
+else
+{
+    var shown = _visitors.Where(v => _showBots || !v.IsBot).ToList();
+    var bots = _visitors.Count(v => v.IsBot);
+
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+        <h1 class="mb-0">Live sessions</h1>
+        <span class="text-muted small"><span class="live-dot me-1"></span>Updates every few seconds</span>
+    </div>
+    <p class="text-muted">
+        Browsers on the site now, and those seen in the last @((int)LiveSessions.ForgetAfter.TotalMinutes) minutes.
+        Kept in memory only: a deploy or restart clears the list, and nothing here is saved.
+    </p>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="card"><div class="card-body py-2">
+                <div class="fs-3 fw-semibold text-success">@shown.Count(v => v.IsOnline)</div>
+                <div class="text-muted small">On the site now</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card"><div class="card-body py-2">
+                <div class="fs-3 fw-semibold">@shown.Count(v => v.IsOnline && v.UserId is not null)</div>
+                <div class="text-muted small">Signed in, on now</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card"><div class="card-body py-2">
+                <div class="fs-3 fw-semibold">@shown.Count(v => v.IsOnline && v.UserId is null)</div>
+                <div class="text-muted small">Visitors (not signed in), on now</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card"><div class="card-body py-2">
+                <div class="fs-3 fw-semibold">@shown.Count</div>
+                <div class="text-muted small">Last @((int)LiveSessions.ForgetAfter.TotalMinutes) minutes</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" id="showBots" @bind="_showBots" />
+        <label class="form-check-label small" for="showBots">Show bots and scripts (@bots)</label>
+    </div>
+
+    @if (shown.Count == 0)
+    {
+        <div class="alert alert-light border">Nobody here right now.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Who</th>
+                        <th>Now on</th>
+                        <th>Browser</th>
+                        <th>Location</th>
+                        <th class="text-end">Pages</th>
+                        <th>Arrived</th>
+                        <th>Last activity</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var v in shown)
+                    {
+                        <tr class="@(v.IsOnline ? "" : "text-muted")">
+                            <td>
+                                @if (v.UserId is not null)
+                                {
+                                    <div class="fw-semibold">
+                                        @(string.IsNullOrWhiteSpace(v.UserName) ? v.UserEmail : v.UserName)
+                                        @if (v.UserId == _admin.Id) { <span class="badge text-bg-secondary ms-1">you</span> }
+                                        @if (v.InDemo) { <span class="badge text-bg-info ms-1">in a demo</span> }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(v.UserName) && v.UserName != v.UserEmail)
+                                    {
+                                        <div class="small text-muted">@v.UserEmail</div>
+                                    }
+                                }
+                                else
+                                {
+                                    <span>Visitor</span>
+                                    @if (v.IsBot) { <span class="badge text-bg-light border ms-1">bot</span> }
+                                }
+                            </td>
+                            <td>
+                                @if (v.IsOnline)
+                                {
+                                    <span class="badge text-bg-success">Online@(v.OpenTabs > 1 ? $" · {v.OpenTabs} tabs" : "")</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-light border">Left</span>
+                                }
+                                <code class="small ms-1">@v.Path</code>
+                            </td>
+                            <td class="small" title="@v.UserAgent">
+                                @v.Browser@(string.IsNullOrEmpty(v.Device) ? "" : $" · {v.Device}")
+                            </td>
+                            <td class="small">
+                                @if (Locations.Get(v.Ip) is { } where)
+                                {
+                                    <div>@where.Place</div>
+                                    @if (!string.IsNullOrWhiteSpace(where.Isp)) { <div class="text-muted">@where.Isp</div> }
+                                }
+                                else if (LiveSessions.IsPublicIp(v.Ip))
+                                {
+                                    <div class="text-muted">Looking up&hellip;</div>
+                                }
+                                else
+                                {
+                                    <div class="text-muted">Local network</div>
+                                }
+                                <div class="text-muted text-nowrap">
+                                    @v.Ip
+                                    @if (LiveSessions.IsPublicIp(v.Ip))
+                                    {
+                                        <a class="ms-1" href="https://ipinfo.io/@v.Ip" target="_blank" rel="noopener noreferrer"
+                                           title="More about this address on ipinfo.io">
+                                            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span class="visually-hidden">More about this address</span>
+                                        </a>
+                                    }
+                                </div>
+                            </td>
+                            <td class="small text-end">@v.PageViews</td>
+                            <td class="small text-nowrap">@v.FirstSeenUtc.ToLocalTime().ToString("h:mm tt")</td>
+                            <td class="small text-nowrap">@(v.IsOnline ? "now" : Ago(v.LastSeenUtc))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-muted">
+            "Online" means a MoneyWeb tab is open in that browser right now. Hover over a browser for its full details.
+            Locations come from ipwho.is and are rough (often the internet provider's nearest city). They're looked up
+            only while this page is open, and remembered for a day.
+        </p>
+    }
+}
+
+@code {
+    private User? _admin;
+    private IReadOnlyList<LiveVisitor> _visitors = [];
+    private bool _showBots;
+    private PeriodicTimer? _timer;
+    private Task? _loop;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _admin = await CurrentUserSvc.GetCurrentUserAsync();
+        if (_admin?.IsAdmin != true) return;
+
+        _visitors = Live.Snapshot();
+        _ = LookUpLocationsAsync();
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+        _loop = RefreshLoopAsync(_timer);
+    }
+
+    private async Task RefreshLoopAsync(PeriodicTimer timer)
+    {
+        try
+        {
+            while (await timer.WaitForNextTickAsync())
+            {
+                _visitors = Live.Snapshot();
+                _ = LookUpLocationsAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (ObjectDisposedException) { }   // the page closed mid-refresh
+    }
+
+    // Fire-and-forget: the table shows "Looking up…" and fills in when the answers come back.
+    private async Task LookUpLocationsAsync()
+    {
+        await Locations.LookUpAsync(_visitors.Select(v => v.Ip));
+        try { await InvokeAsync(StateHasChanged); } catch (ObjectDisposedException) { }
+    }
+
+    private static string Ago(DateTime utc)
+    {
+        var span = DateTime.UtcNow - utc;
+        if (span.TotalMinutes < 1) return "just now";
+        return $"{(int)span.TotalMinutes} min ago";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _timer?.Dispose();
+        if (_loop is not null) await _loop;
+    }
+}

@@ -42,6 +42,7 @@ public static class DataServiceExtensions
         services.AddScoped<ICashFlowActionService, CashFlowActionService>();
         services.AddScoped<IBillPaymentService, BillPaymentService>();
         services.AddScoped<ICatchUpService, CatchUpService>();
+        services.AddScoped<IDemoDataBuilder, DemoDataBuilder>();
 
         // FluentMigrator
         services.AddFluentMigratorCore()

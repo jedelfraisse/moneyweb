@@ -12,30 +12,32 @@ check has to cover, how much you can really spend, and how to get out of debt fa
 
 ## What MoneyWeb does today
 
-**[Bank accounts](/bank-accounts) and cash flow.** Cash flow looks forward, not back: for each checking or savings
-account it shows what's coming in and going out from today on, and where your balance is headed day by day. Mark
-items cleared or skipped as they happen, and undo if you slip. Record an account's interest rate (APY) to see the
-interest it earns, and set a **Keep at least** amount to be warned before the balance would dip under it.
+**[Bank accounts](/bank-accounts).** See where each account's balance is headed, day by day, with everything coming in
+and going out. Cash flow looks forward, not back. Mark items cleared or skipped as they happen, and undo if you slip.
+Record an account's interest rate (APY) to see the interest it earns, and set a **Keep at least** amount to be warned
+before the balance would dip under it.
 
-**[Income](/income) and [Plan](/plan).** Add each income source and how often it pays. The **plan** splits your bills, debts and
-sinking funds between those income sources, so each check you get is dedicated to specific things, and every payday
-shows what it covers and what's left that's **safe to spend**. It can move money for big bills into a separate
-**set-aside account** (or keep it reserved in the same account), catch up when you're starting late, and warn you when
-a check can't cover what's due. See [Income Plan and the set-aside account](/help/paycheck-plan-and-set-aside-account).
+**[Income](/income).** Add each income source and how often it pays: paychecks, side work, even a yearly bonus. Leave
+out income you don't want to count on; it still shows in cash flow.
 
-**[Bills](/bills).** Recurring bills (monthly, quarterly, yearly and more) and one-off bills, paid from a bank account
-or charged to a credit card. Choose which income sources pay each one. Open bills stay in cash flow until they're paid.
+**[Plan](/plan).** Split your bills, debts and savings between your income sources, so every check has a job and you
+know what's safe to spend. Every payday shows what it covers and what's left that's **safe to spend**. It can move
+money for big bills into a separate **set-aside account** (or keep it reserved in the same account), catch up when
+you're starting late, and warn you when a check can't cover what's due. See
+[Income Plan and the set-aside account](/help/paycheck-plan-and-set-aside-account).
 
-**[Debts](/debts).** Credit cards, loans and lines of credit, with balances, rates, promo rates, fees and escrow.
-Group debts to pay them off while keeping the overall monthly payment the same: when one is paid off, its payment
-shifts to the others. Pick the order (highest rate first, smallest balance first, or your own) and see the payoff
-date and total interest. You can also pay a debt every check instead of monthly, and track a past-due amount until
-you're caught up.
+**[Bills](/bills).** Keep recurring and one-off bills in one place, paid from an account or a card, and choose which
+income pays each. Monthly, quarterly, yearly and more. Open bills stay in cash flow until they're paid.
 
-**[Sinking funds](/sinking-funds).** Save a little at a time for something that comes once a year or less, like car
-insurance or holidays, so it's never a surprise.
+**[Debts](/debts).** Pay off cards and loans with a plan: when one is paid off, its payment rolls to the next. Group
+debts to keep the overall monthly payment the same, pick the order (highest rate first, smallest balance first, or your
+own), and see the payoff date and total interest. Track balances, rates, promo rates, fees and escrow, pay a debt
+every check instead of monthly, and track a past-due amount until you're caught up.
 
-**[Loans](/loans).** Money you've lent to someone, with repayments and interest.
+**[Sinking funds](/sinking-funds).** Save a little at a time for costs that come once a year or less, like car
+insurance or holidays, so they're never a surprise.
+
+**[Loans](/loans).** Keep track of money you've lent, with repayments and interest.
 
 **Dashboard.** Safe to spend now, what the next check covers, where you stand this month, and a chart of your daily
 balance.
@@ -66,6 +68,12 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **A new front page.** Visitors see how MoneyWeb works in three steps, what it does, and an example payday. Help
+  and the home page now describe MoneyWeb the same way.
+- **Admin accounts are just for running the site.** They get their own menu and dashboard (requests waiting for
+  approval, who's on the site, sign-in email status), separate from anyone's money.
+- **Demos.** Admins can open a made-up household, dated around today, to show MoneyWeb without real numbers.
+- **Privacy page updated** to explain the small visit cookie and what's kept while you have MoneyWeb open.
 - **The Paycheck Plan is now the Income Plan.** Not every income is a paycheck (bonuses, side work), so the plan
   talks about income and checks.
 - **Yearly income,** like a bonus. It shows in cash flow on its date, and the plan treats it as an extra check: it

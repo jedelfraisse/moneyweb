@@ -21,4 +21,11 @@ public class User
     public string LastLoginClaimsJson { get; set; } = string.Empty;
     public DateTime? LastLoginAtUtc { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>A demo profile: example data an admin shows people. No real email; only its owner can open it.</summary>
+    public bool IsDemo { get; set; }
+    public int? DemoOwnerUserId { get; set; }
+
+    /// <summary>The email domain demo profiles get. ".invalid" is reserved: it can never receive mail.</summary>
+    public const string DemoEmailDomain = "demo.moneyweb.invalid";
 }

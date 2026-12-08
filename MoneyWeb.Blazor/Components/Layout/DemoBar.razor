@@ -1,0 +1,20 @@
+@using MoneyWeb.Blazor.Services
+@inject CurrentUserService CurrentUserSvc
+
+@* Shown on every page while an admin is viewing a demo profile (#110), so it's never mistaken for real data. *@
+@if (_demo is not null)
+{
+    <div class="demo-bar bg-info text-dark small px-3 py-1 d-flex flex-wrap justify-content-center align-items-center gap-2" role="status">
+        <span>🎭 <strong>Demo:</strong> @_demo.DisplayName <span class="opacity-75">· example data, nothing here is real</span></span>
+        <form method="post" action="/demo/exit" class="d-inline m-0">
+            <AntiforgeryToken />
+            <button type="submit" class="btn btn-sm btn-dark py-0">Back to admin</button>
+        </form>
+    </div>
+}
+
+@code {
+    private MoneyWeb.Data.Models.User? _demo;
+
+    protected override async Task OnInitializedAsync() => _demo = await CurrentUserSvc.GetActiveDemoAsync();
+}

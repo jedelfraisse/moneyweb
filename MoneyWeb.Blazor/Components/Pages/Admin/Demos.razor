@@ -1,0 +1,156 @@
+@page "/admin/demos"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using MoneyWeb.Blazor.Services
+@using MoneyWeb.Data.Models
+@using MoneyWeb.Data.Repositories.Interfaces
+@using MoneyWeb.Data.Services
+@inject CurrentUserService CurrentUserSvc
+@inject IUserRepository UserRepo
+@inject IDemoDataBuilder DemoBuilder
+@inject SqidsEncoder<int> Sqids
+
+<PageTitle>Demos – Admin – MoneyWeb</PageTitle>
+
+@if (_admin is null)
+{
+    <p>Loading&hellip;</p>
+}
+else if (!_admin.IsAdmin)
+{
+    <div class="alert alert-danger">You don't have access to this page.</div>
+}
+else
+{
+    <h1>Demos</h1>
+    <p class="text-muted">
+        Demo profiles are filled with made-up example data, dated around today, so you can show MoneyWeb without real numbers.
+        Only you can open your demos; no one can sign in to them. While you're in one, a blue bar at the top says so, and
+        <strong>Back to admin</strong> returns you here.
+    </p>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <label class="form-label fw-semibold" for="demoName">New demo</label>
+            <div class="input-group" style="max-width: 32rem">
+                <input id="demoName" class="form-control" placeholder="e.g. Demo for the credit union meeting" @bind="_newName" @bind:event="oninput" maxlength="80" />
+                <button class="btn btn-primary" disabled="@(_busy || string.IsNullOrWhiteSpace(_newName))" @onclick="CreateAsync">Create</button>
+            </div>
+            <div class="form-text">Takes a few seconds: it builds accounts, income, bills, debts, funds and cash flow.</div>
+        </div>
+    </div>
+
+    @if (_message is not null)
+    {
+        <div class="alert alert-success py-2">@_message</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger py-2">@_error</div>
+    }
+
+    @if (_demos.Count == 0)
+    {
+        <p class="text-muted">No demos yet.</p>
+    }
+    else
+    {
+        <table class="table align-middle">
+            <thead><tr><th>Demo</th><th>Created</th><th class="text-end"></th></tr></thead>
+            <tbody>
+                @foreach (var d in _demos)
+                {
+                    <tr>
+                        <td class="fw-semibold">@d.DisplayName</td>
+                        <td class="text-muted small">@d.CreatedAt.ToLocalTime().ToString("MMM d, yyyy")</td>
+                        <td class="text-end text-nowrap">
+                            <form method="post" action="/demo/open" class="d-inline">
+                                <AntiforgeryToken />
+                                <input type="hidden" name="demo" value="@Sqids.Encode(d.Id)" />
+                                <button type="submit" class="btn btn-sm btn-primary" disabled="@_busy">Open demo</button>
+                            </form>
+                            <button class="btn btn-sm btn-outline-secondary ms-1" disabled="@_busy" @onclick="() => ResetAsync(d)"
+                                    title="Throw away any changes and rebuild the example data dated around today">Reset to today</button>
+                            @if (_confirmDelete == d.Id)
+                            {
+                                <button class="btn btn-sm btn-danger ms-1" disabled="@_busy" @onclick="() => DeleteAsync(d)">Delete for good</button>
+                                <button class="btn btn-sm btn-link" @onclick="() => _confirmDelete = null">Cancel</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm btn-outline-danger ms-1" disabled="@_busy" @onclick="() => _confirmDelete = d.Id">Delete</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="small text-muted">
+            <strong>Reset to today</strong> rebuilds a demo from scratch: changes made while showing it are thrown away, and
+            every date lines up with today again (paydays coming up, bills due soon), so it looks the same on any day.
+        </p>
+    }
+}
+
+@code {
+    private User? _admin;
+    private List<User> _demos = [];
+    private string _newName = string.Empty;
+    private bool _busy;
+    private int? _confirmDelete;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _admin = await CurrentUserSvc.GetSignedInUserAsync();
+        if (_admin?.IsAdmin == true) await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _demos = (await UserRepo.GetDemosAsync(_admin!.Id)).ToList();
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    private async Task CreateAsync()
+    {
+        await RunAsync(async () =>
+        {
+            var id = await UserRepo.CreateDemoAsync(_admin!.Id, _newName.Trim());
+            await DemoBuilder.RebuildAsync(id, Today);
+            _message = $"Created “{_newName.Trim()}”. Open it to look around.";
+            _newName = string.Empty;
+        });
+    }
+
+    private async Task ResetAsync(User demo) => await RunAsync(async () =>
+    {
+        if (!Owns(demo)) return;
+        await DemoBuilder.RebuildAsync(demo.Id, Today);
+        _message = $"“{demo.DisplayName}” is rebuilt, dated around today.";
+    });
+
+    private async Task DeleteAsync(User demo) => await RunAsync(async () =>
+    {
+        if (!Owns(demo)) return;
+        await UserRepo.DeleteUserDataAsync(demo.Id);
+        _confirmDelete = null;
+        _message = $"Deleted “{demo.DisplayName}”.";
+    });
+
+    private bool Owns(User demo) => demo.IsDemo && demo.DemoOwnerUserId == _admin?.Id;
+
+    private async Task RunAsync(Func<Task> work)
+    {
+        _busy = true; _message = null; _error = null;
+        try
+        {
+            await work();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = "That didn't work: " + ex.Message;
+        }
+        finally { _busy = false; }
+    }
+}

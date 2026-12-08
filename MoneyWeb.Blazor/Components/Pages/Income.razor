@@ -399,47 +399,10 @@ else
         await CashFlowRepo.DeleteProjectedForSourceAsync(income.Id, _userId, TransactionCategory.Income);
 
         // Generate schedule forward 60 months from today
-        var transactions = BuildIncomeSchedule(income);
+        var transactions = MoneyWeb.Data.Services.IncomeProjection.Schedule(income, _userId, DateOnly.FromDateTime(DateTime.Today), _horizonMonths);
         await CashFlowRepo.BulkInsertProjectedAsync(transactions);
         await LoadAsync();
     }
-
-    private List<CashFlowTransaction> BuildIncomeSchedule(IncomeModel income)
-    {
-        var result = new List<CashFlowTransaction>();
-        var cutoff = DateOnly.FromDateTime(DateTime.Today.AddMonths(_horizonMonths));
-        var date = income.NextPaymentDate;
-
-        while (date <= cutoff)
-        {
-            result.Add(new CashFlowTransaction
-            {
-                UserId = _userId,
-                BankAccountId = income.BankAccountId!.Value,
-                TransactionDate = date,
-                Description = $"Income: {income.Name}",
-                Amount = income.EstimatedAmount,   // positive = inflow
-                Category = TransactionCategory.Income,
-                ReferenceId = income.Id,
-                IsProjected = true,
-                IsManualOverride = false
-            });
-            date = AdvanceByFrequency(date, income.Frequency);
-        }
-        return result;
-    }
-
-    private static DateOnly AdvanceByFrequency(DateOnly date, IncomeFrequency freq) => freq switch
-    {
-        IncomeFrequency.Weekly      => date.AddDays(7),
-        IncomeFrequency.BiWeekly    => date.AddDays(14),
-        IncomeFrequency.SemiMonthly => date.Day < 15
-                                        ? new DateOnly(date.Year, date.Month, 15)
-                                        : new DateOnly(date.Year, date.Month, 1).AddMonths(1),
-        IncomeFrequency.Monthly     => date.AddMonths(1),
-        IncomeFrequency.Yearly      => date.AddYears(1),
-        _                           => date.AddMonths(1)
-    };
 
     private static decimal ToMonthlyEquivalent(IncomeModel income) => income.Frequency switch
     {
