@@ -90,7 +90,24 @@ public class SetAsideAccountTests
         ]);
 
         var move = Assert.Single(allocation.Moves);
-        Assert.Equal((Ally, 787.5m), move);
-        Assert.Equal(3000m - 825m, allocation.SafeToSpend);   // moving money doesn't change what's safe to spend
+        Assert.Equal((Ally, 788m), move);                       // one lump sum, rounded up to whole dollars
+        Assert.Equal(3000m - 825.5m, allocation.SafeToSpend);   // the extra 50 cents goes to the set-aside account too
+    }
+
+    [Fact]
+    public void Transfers_are_rounded_up_to_whole_dollars()
+    {
+        Obligation[] obligations =
+        [
+            new(ObligationKind.Debt, 1, "House", 2730.26m, PlanAction.SetAside, null, Ally),
+            new(ObligationKind.Bill, 2, "Insurance", 101.13m, PlanAction.SetAside, null, Ally)
+        ];
+        Income[] incomes = [new() { Id = 1, Name = "Job", EstimatedAmount = 3000, Frequency = IncomeFrequency.SemiMonthly, NextPaymentDate = new(2026, 12, 15), BankAccountId = Checking }];
+
+        var rows = PaycheckPlanService.SetAsideTransfers(9, incomes, obligations, PaycheckPlanService.PlannedMonthlyIncome(incomes),
+            new Dictionary<int, string>(), Today, new DateOnly(2026, 12, 20));
+
+        // Half of each: $1,365.13 + $50.56 = $1,415.69, moved as $1,416.
+        Assert.Equal([-1416m, 1416m], rows.Select(r => r.Amount).ToArray());
     }
 }

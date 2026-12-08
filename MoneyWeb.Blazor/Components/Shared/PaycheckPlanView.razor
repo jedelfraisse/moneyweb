@@ -225,7 +225,17 @@ else
                                         @if (isPayNow) { <span>Pay now</span> }
                                         else if (moveTo is { } accountId) { <span class="text-info-emphasis">Move to @p.AccountName(accountId) on payday</span> }
                                         else { <span>Set aside for the due date@(p.SetAsideAccounts.Count > 0 ? " (keep here)" : "")</span> }
-                                        <span class="text-muted fw-normal">— @group.Sum(l => l.Amount).ToString("C")</span>
+                                        @if (moveTo is { } movedTo)
+                                        {
+                                            var exact = group.Sum(l => l.Amount);
+                                            var lump = a.Moves.First(m => m.AccountId == movedTo).Amount;
+                                            <span class="text-muted fw-normal">— one transfer of @lump.ToString("C")</span>
+                                            @if (lump != exact) { <span class="text-muted fw-normal small" title="Rounded up to whole dollars; the extra stays in the set-aside account as a cushion">(@exact.ToString("C") rounded up)</span> }
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted fw-normal">— @group.Sum(l => l.Amount).ToString("C")</span>
+                                        }
                                     </span>
                                     @if (!isPayNow)
                                     {

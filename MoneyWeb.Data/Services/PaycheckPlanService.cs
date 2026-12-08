@@ -33,16 +33,23 @@ public record PaycheckAllocation(Paycheck Paycheck, decimal ShareOfMonth, IReadO
     public decimal PayNowTotal => Lines.Where(l => l.Obligation.Action == PlanAction.PayNow).Sum(l => l.Amount);
     public decimal SetAsideTotal => Lines.Where(l => l.Obligation.Action == PlanAction.SetAside).Sum(l => l.Amount);
 
-    /// <summary>What to move to each set-aside account on payday: this paycheck's share of the bills paid from it.</summary>
+    /// <summary>What to move to each set-aside account on payday: one lump sum, this paycheck's share of the bills
+    /// paid from it, rounded up to whole dollars (easy to set up as a repeating transfer, and a small cushion).</summary>
     public IReadOnlyList<(int AccountId, decimal Amount)> Moves => Lines
         .Where(l => l.Obligation.MoveToAccountId is not null)
         .GroupBy(l => l.Obligation.MoveToAccountId!.Value)
-        .Select(g => (g.Key, g.Sum(l => l.Amount)))
+        .Select(g => (g.Key, RoundUpMove(g.Sum(l => l.Amount))))
         .ToList();
+
+    /// <summary>The cents added by rounding the moves up: they go to the set-aside account too, so they aren't spendable.</summary>
+    public decimal MoveRoundUp => Moves.Sum(m => m.Amount)
+        - Lines.Where(l => l.Obligation.MoveToAccountId is not null).Sum(l => l.Amount);
+
+    public static decimal RoundUpMove(decimal amount) => Math.Ceiling(amount);
 
     /// <summary>What the plan leaves of the paycheck after its share of every bill and debt — once set-asides have
     /// built up. For gas, groceries and the rest.</summary>
-    public decimal SafeToSpend => Paycheck.Amount - PayNowTotal - SetAsideTotal;
+    public decimal SafeToSpend => Paycheck.Amount - PayNowTotal - SetAsideTotal - MoveRoundUp;
 
     /// <summary>What can actually be spent from this paycheck now: the plan's amount, capped by what cash flow allows
     /// (bills coming out before later paychecks may need part or all of it while set-asides are still building up).</summary>
@@ -372,7 +379,7 @@ public class PaycheckPlanService(
             foreach (var (accountId, items) in monthlyByAccount)
             {
                 if (accountId == income.BankAccountId) continue;
-                var amount = items.Sum(o => Math.Round(o.Monthly * share, 2));
+                var amount = PaycheckAllocation.RoundUpMove(items.Sum(o => Math.Round(o.Monthly * share, 2)));
                 if (amount <= 0) continue;
                 var to_ = accountNames.GetValueOrDefault(accountId, "set-aside account");
                 result.Add(new CashFlowTransaction
