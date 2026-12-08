@@ -106,6 +106,35 @@ paychecks cover what's due. If an old move is still showing, **Skip** it; both s
   for a bill one of you always pays. Only those incomes' paychecks carry it, shared between them by size; the others
   don't. Leave them all unticked to share it across every paycheck, as usual.
 
+### Paying a debt every paycheck
+
+A debt doesn't have to be paid once a month. On **[Debts](/debts)**, edit it and tick **Pay per paycheck instead of
+monthly**, then enter an amount and whose paychecks pay it, for example $250 from every bi-weekly paycheck.
+
+- **Cash flow** shows that payment on each of those paydays, straight from the account the paycheck lands in, in place
+  of the monthly payment. Nothing goes through the set-aside account. The debt's bank account follows the income: if
+  you change where that paycheck is deposited on **[Income](/income)**, the payments move with it.
+- **The plan** shows it under **Pay now** on each of those paychecks, including a month's extra (third) paycheck, since
+  the payment comes out of that one too.
+- **Paying more often pays it off sooner.** $250 every two weeks is $6,500 a year; anything above the regular monthly
+  payment goes toward principal. The form shows how much, and warns if a month's payments would come to less than
+  the monthly payment.
+- **Check with the lender** how they apply early or partial payments. Some hold them until the full payment arrives.
+
+Not available for a debt in a payoff group, where the group's strategy decides each payment.
+
+### Behind on a debt
+
+If a statement shows an amount **past due**, enter it on the debt (late fees included). It's shown in red on
+**[Debts](/debts)** and on the dashboard until you clear it, so it isn't forgotten.
+
+- **Get current first.** Late fees, collection calls and credit damage cost more than interest, so a past-due debt comes
+  before extra payments on any other debt, even one with a higher rate.
+- **Paying it per paycheck?** Lenders put payments toward the oldest amount due first, so anything above the regular
+  payment catches you up. The form shows about when you'll be current; after that the extra goes to principal.
+- **Can't catch up?** Call the lender before the next due date and ask about a payment arrangement.
+- Once you're caught up, clear the past-due amount on the debt.
+
 ### Set-aside vs. savings
 
 Keep them separate:
@@ -116,6 +145,9 @@ That way, bill money never looks like savings, and savings never get spent on bi
 
 ## Tips
 
+- **Keep a cushion.** On **[Bank Accounts](/bank-accounts)**, set **Keep at least** on an account (an emergency cushion,
+  or the bank's minimum balance) and, if the bank charges one, the fee for going under. That amount isn't counted as safe to
+  spend, and cash flow warns you before the balance would drop under it.
 - **Keep cash flow current.** Clear or skip entries once they've happened, so "safe to spend" stays accurate. If a few weeks got away from you, use **[Catch up](/catch-up)**.
 - **A tight payday:** if a due date lands right before payday, ask the company to move it to just after one.
 - **Left out of the plan:** untick "Include in the paycheck plan" on an income you don't want to count on, such as irregular side income.

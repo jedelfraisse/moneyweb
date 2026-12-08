@@ -10,6 +10,8 @@
 @inject IIncomeRepository IncomeRepo
 @inject IBankAccountRepository AccountRepo
 @inject ICashFlowRepository CashFlowRepo
+@inject IDebtRepository DebtRepo
+@inject MoneyWeb.Data.Services.IDebtProjectionService DebtProjectionSvc
 @inject SqidsEncoder<int> Sqids
 
 <PageTitle>Income & Paycheck Plan – MoneyWeb</PageTitle>
@@ -351,6 +353,7 @@ else
             await IncomeRepo.UpdateAsync(_editing);
         _showModal = false;
         await LoadAsync();
+        await RescheduleDebtsPaidFromAsync(_editing.Id);
 
         // Auto-push cash flow projections when a bank account is linked
         if (_editing.BankAccountId.HasValue)
@@ -359,6 +362,21 @@ else
             if (saved is not null)
                 await PushIncomeProjections(saved);
             _planVersion++;
+        }
+    }
+
+    /// <summary>Debts paid per paycheck from this income follow its paydays and the account it's deposited to.</summary>
+    private async Task RescheduleDebtsPaidFromAsync(int incomeId)
+    {
+        var accountId = _incomes.FirstOrDefault(i => i.Id == incomeId)?.BankAccountId;
+        foreach (var debt in (await DebtRepo.GetAllAsync(_userId, activeOnly: true)).Where(d => d.PaysPerPaycheck && d.PerPaycheckIncomeId == incomeId))
+        {
+            if (accountId is not null && debt.BankAccountId != accountId)
+            {
+                debt.BankAccountId = accountId;
+                await DebtRepo.UpdateAsync(debt);
+            }
+            await DebtProjectionSvc.PushDebtAsync(debt.Id, _userId);
         }
     }
 
@@ -376,7 +394,11 @@ else
     private async Task DeleteConfirmed()
     {
         if (_deleteTarget is null) return;
+        // Debts paid per paycheck from it go back to their monthly payment.
+        var paidFromIt = (await DebtRepo.GetAllAsync(_userId, activeOnly: true)).Where(d => d.PerPaycheckIncomeId == _deleteTarget.Id).ToList();
         await IncomeRepo.DeleteAsync(_deleteTarget.Id, _userId);
+        foreach (var debt in paidFromIt)
+            await DebtProjectionSvc.PushDebtAsync(debt.Id, _userId);
         _deleteTarget = null;
         await LoadAsync();
     }

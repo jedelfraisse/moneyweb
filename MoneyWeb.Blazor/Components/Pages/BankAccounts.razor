@@ -7,6 +7,7 @@
 @inject CurrentUserService CurrentUserService
 @inject IBankAccountRepository AccountRepo
 @inject MoneyWeb.Data.Services.IPaycheckPlanService PlanSvc
+@inject ICashFlowRepository CashFlowRepo
 @inject SqidsEncoder<int> Sqids
 
 <PageTitle>Bank Accounts – MoneyWeb</PageTitle>
@@ -59,7 +60,17 @@ else
                         {
                             <div class="small text-nowrap">
                                 <span class="text-info-emphasis" title="Held for big bills paid from this account">@reserve.Opening.ToString("C") reserved</span>
-                                · <span class="@(acct.CurrentBalance - reserve.Opening < 0 ? "text-danger" : "text-success")">@((acct.CurrentBalance - reserve.Opening).ToString("C")) available</span>
+                                · <span class="@(acct.CurrentBalance - reserve.Opening - acct.KeepAtLeast < 0 ? "text-danger" : "text-success")">@((acct.CurrentBalance - reserve.Opening - acct.KeepAtLeast).ToString("C")) available</span>
+                            </div>
+                        }
+                        @if (acct.KeepAtLeast > 0)
+                        {
+                            <div class="small text-muted text-nowrap" title="Kept in the account: not counted as available or safe to spend">keeps at least @acct.KeepAtLeast.ToString("C")</div>
+                        }
+                        @if (_dips.TryGetValue(acct.Id, out var dip))
+                        {
+                            <div class="small text-warning-emphasis text-nowrap" title="Projected from cash flow">
+                                ⚠ under on @dip.FirstDate.ToString("MMM d")@(dip.Fee is { } fee ? $" · {fee:C} fee" : "")
                             </div>
                         }
                     </td>
@@ -181,6 +192,31 @@ else
                             </div>
                         </div>
                     }
+                    @if (_editing.AccountType is AccountType.Checking or AccountType.Savings)
+                    {
+                        <div class="row g-2 mb-3">
+                            <div class="col-sm-6">
+                                <label class="form-label">
+                                    Keep at least
+                                    <PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Minimum balance"
+                                                     Content="A floor for this account: an emergency cushion, or the bank's minimum to avoid a fee. It isn't counted as available or safe to spend, and cash flow warns you before the balance would drop under it." />
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input class="form-control" type="number" step="0.01" min="0" placeholder="none" @bind="_editing.MinimumBalance" />
+                                </div>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">Fee if it drops below <span class="text-muted small">(optional)</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+                                    <input class="form-control" type="number" step="0.01" min="0" placeholder="none" @bind="_editing.BelowMinimumFee"
+                                           disabled="@(_editing.MinimumBalance is not > 0)" />
+                                </div>
+                            </div>
+                            <div class="form-text">Banks often have more than one rule; this tracks the minimum balance only.</div>
+                        </div>
+                    }
                     @if (_editing.AccountType is AccountType.Checking or AccountType.Savings && !_editing.IsSetAsideAccount)
                     {
                         <div class="form-check mb-3">
@@ -241,6 +277,7 @@ else
     private List<BankAccount> _accounts = [];
     private List<BankAccount> _sharedAccounts = [];
     private Dictionary<int, MoneyWeb.Data.Services.AccountReserve> _reserves = [];
+    private Dictionary<int, MoneyWeb.Data.Services.MinimumDip> _dips = [];
     private bool _showModal;
     private BankAccount _editing = new();
     private BankAccount? _deleteTarget;
@@ -264,6 +301,14 @@ else
         foreach (var acct in _accounts.Where(a => a.ReserveBigBillsHere && !a.IsSetAsideAccount))
             if (await PlanSvc.GetReserveAsync(_userId, acct.Id, today) is { } r)
                 _reserves[acct.Id] = r;
+        // Accounts whose projected balance drops under their minimum in the next two months.
+        _dips = [];
+        foreach (var acct in _accounts.Where(a => a.KeepAtLeast > 0))
+        {
+            var pending = await CashFlowRepo.GetForAccountAsync(acct.Id, _userId, today.AddYears(-5), today.AddMonths(2));
+            if (MoneyWeb.Data.Services.AccountMinimum.FindDip(acct, pending, today, today.AddMonths(2)) is { } dip)
+                _dips[acct.Id] = dip;
+        }
         _loading = false;
     }
 
@@ -281,6 +326,7 @@ else
             Id = acct.Id, UserId = acct.UserId, Name = acct.Name,
             AccountType = acct.AccountType, CurrentBalance = acct.CurrentBalance,
             Notes = acct.Notes, IsSetAsideAccount = acct.IsSetAsideAccount, ReserveBigBillsHere = acct.ReserveBigBillsHere,
+            MinimumBalance = acct.MinimumBalance, BelowMinimumFee = acct.BelowMinimumFee,
             AnnualPercentageYield = acct.AnnualPercentageYield
         };
         _error = null;
@@ -294,17 +340,24 @@ else
         if (string.IsNullOrWhiteSpace(_editing.Name)) { _error = "Name is required."; return; }
         _editing.UserId = _userId;
         if (_editing.AnnualPercentageYield is < 0 or > 100) { _error = "APY must be between 0% and 100%."; return; }
+        if (_editing.MinimumBalance is < 0 || _editing.BelowMinimumFee is < 0) { _error = "The minimum and the fee can't be negative."; return; }
+        if (_editing.MinimumBalance is not > 0) { _editing.MinimumBalance = null; _editing.BelowMinimumFee = null; }
+        if (_editing.BelowMinimumFee == 0) _editing.BelowMinimumFee = null;
         if (_editing.IsSetAsideAccount) _editing.ReserveBigBillsHere = false;   // a set-aside account keeps all of it aside
         if (_editing.AccountType is not (AccountType.Checking or AccountType.Savings))
         {
             _editing.IsSetAsideAccount = false;
             _editing.ReserveBigBillsHere = false;
+            _editing.MinimumBalance = null;
+            _editing.BelowMinimumFee = null;
             _editing.AnnualPercentageYield = null;
         }
         if (_editing.AnnualPercentageYield == 0) _editing.AnnualPercentageYield = null;
         var before = _accounts.FirstOrDefault(a => a.Id == _editing.Id);
+        // The minimum changes how much a set-aside or reserve account needs, so the payday moves too.
         var setAsideChanged = _editing.Id == 0 ? _editing.IsSetAsideAccount || _editing.ReserveBigBillsHere
-            : before?.IsSetAsideAccount != _editing.IsSetAsideAccount || before?.ReserveBigBillsHere != _editing.ReserveBigBillsHere;
+            : before?.IsSetAsideAccount != _editing.IsSetAsideAccount || before?.ReserveBigBillsHere != _editing.ReserveBigBillsHere
+              || ((_editing.IsSetAsideAccount || _editing.ReserveBigBillsHere) && before?.MinimumBalance != _editing.MinimumBalance);
         if (_editing.Id == 0)
             await AccountRepo.CreateAsync(_editing);
         else
