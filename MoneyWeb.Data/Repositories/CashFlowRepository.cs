@@ -230,16 +230,17 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
             INSERT INTO CashFlowTransactions
                 (UserId, BankAccountId, TransactionDate, Description, Amount, Category,
                  ReferenceId, DebtGroupId, BillOccurrenceId, IsProjected, IsManualOverride, IsAutoDraft, IsSubmitted,
-                 IsExtraPayment, GeneratedByStrategy, CreatedAt, UpdatedAt)
+                 IsExtraPayment, ExtraPaymentKind, GeneratedByStrategy, CreatedAt, UpdatedAt)
             VALUES
                 (@UserId, @BankAccountId, @TransactionDate, @Description, @Amount, @Category,
                  @ReferenceId, NULL, @BillOccurrenceId, 1, 1, @IsAutoDraft, @IsSubmitted,
-                 @IsExtraPayment, NULL, GETUTCDATE(), GETUTCDATE())
+                 @IsExtraPayment, @ExtraPaymentKind, NULL, GETUTCDATE(), GETUTCDATE())
             """, new
         {
             t.UserId, t.BankAccountId, t.TransactionDate, t.Description,
             t.Amount, Category = (int)t.Category, t.ReferenceId, t.BillOccurrenceId, t.IsAutoDraft, t.IsSubmitted,
-            t.IsExtraPayment
+            t.IsExtraPayment,
+            ExtraPaymentKind = t.IsExtraPayment ? (int?)(t.ExtraPaymentKind ?? Models.ExtraPaymentKind.Principal) : null
         });
     }
 
@@ -372,9 +373,33 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
           AND (
             (cft.ReferenceId IS NOT NULL AND cft.Category = {(int)TransactionCategory.DebtPayment} AND NOT EXISTS (SELECT 1 FROM Debts d WHERE d.Id = cft.ReferenceId))
             OR
-            (cft.ReferenceId IS NOT NULL AND cft.Category = {(int)TransactionCategory.Bill} AND NOT EXISTS (SELECT 1 FROM Bills b WHERE b.Id = cft.ReferenceId))
+            (cft.ReferenceId IS NOT NULL AND cft.Category IN ({(int)TransactionCategory.Bill}, {(int)TransactionCategory.CardCharge}) AND NOT EXISTS (SELECT 1 FROM Bills b WHERE b.Id = cft.ReferenceId))
             OR
             NOT EXISTS (SELECT 1 FROM BankAccounts a WHERE a.Id = cft.BankAccountId)
           )
         """;
+
+    public async Task<int> RestoreAsync(CashFlowTransaction t)
+    {
+        using var conn = Connect();
+        return await conn.ExecuteScalarAsync<int>(
+            """
+            INSERT INTO CashFlowTransactions
+                (UserId, BankAccountId, TransactionDate, Description, Amount, Category, ReferenceId, DebtGroupId,
+                 BillOccurrenceId, IsProjected, IsSubmitted, IsManualOverride, IsAutoDraft, IsExtraPayment, ExtraPaymentKind,
+                 GeneratedByStrategy, CreatedAt, UpdatedAt)
+            OUTPUT INSERTED.Id
+            VALUES
+                (@UserId, @BankAccountId, @TransactionDate, @Description, @Amount, @Category, @ReferenceId, @DebtGroupId,
+                 @BillOccurrenceId, @IsProjected, @IsSubmitted, @IsManualOverride, @IsAutoDraft, @IsExtraPayment, @ExtraPaymentKind,
+                 @GeneratedByStrategy, GETUTCDATE(), GETUTCDATE())
+            """, new
+            {
+                t.UserId, t.BankAccountId, t.TransactionDate, t.Description, t.Amount, Category = (int)t.Category,
+                t.ReferenceId, t.DebtGroupId, t.BillOccurrenceId, t.IsProjected, t.IsSubmitted, t.IsManualOverride,
+                t.IsAutoDraft, t.IsExtraPayment,
+                ExtraPaymentKind = t.ExtraPaymentKind.HasValue ? (int?)t.ExtraPaymentKind.Value : null,
+                GeneratedByStrategy = t.GeneratedByStrategy.HasValue ? (int?)t.GeneratedByStrategy.Value : null
+            });
+    }
 }

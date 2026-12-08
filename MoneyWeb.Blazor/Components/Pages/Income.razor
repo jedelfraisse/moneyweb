@@ -1,4 +1,5 @@
 @page "/income"
+@page "/paycheck-plan"
 @rendermode InteractiveServer
 @using MoneyWeb.Blazor.Services
 @using MoneyWeb.Data.Models
@@ -11,7 +12,7 @@
 @inject ICashFlowRepository CashFlowRepo
 @inject SqidsEncoder<int> Sqids
 
-<PageTitle>Income – MoneyWeb</PageTitle>
+<PageTitle>Income & Paycheck Plan – MoneyWeb</PageTitle>
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="mb-0">Income <PageInfoPopover Title="Income" Content="Record all your income sources and their pay frequencies. MoneyWeb uses these to project incoming cash when building your forecast. Income is informational — amounts are not automatically moved between accounts." /></h1>
@@ -54,15 +55,32 @@ else
                         {
                             <span class="badge bg-secondary ms-1">Inactive</span>
                         }
+                        else if (!income.IncludeInPlan)
+                        {
+                            <span class="badge bg-light text-dark border ms-1" title="Not counted on by the paycheck plan below">Not in plan</span>
+                        }
                     </td>
                     <td>@income.IncomeType</td>
                     <td class="text-end">@income.EstimatedAmount.ToString("C")</td>
                     <td>@FormatFrequency(income.Frequency)</td>
                     <td class="text-muted small">@(income.BankAccount?.Name ?? "—")</td>
                     <td class="text-end text-nowrap">
-                        <span class="@(income.NextPaymentDate <= DateOnly.FromDateTime(DateTime.Today.AddDays(7)) ? "text-danger fw-semibold" : "")">
+                        @{
+                            // Red only when a payday has passed without being confirmed; bold for one coming this week.
+                            var daysUntil = income.NextPaymentDate.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
+                        }
+                        <span class="@(daysUntil < 0 ? "text-danger fw-semibold" : daysUntil <= 7 ? "fw-semibold" : "")"
+                              title="@(daysUntil < 0 ? "This payday has passed but hasn't been confirmed as received" : "")">
                             @income.NextPaymentDate.ToString("MMM d, yyyy")
                         </span>
+                        @if (income.IsActive && daysUntil < 0)
+                        {
+                            <span class="small text-danger">(@(-daysUntil) day@(daysUntil == -1 ? "" : "s") ago)</span>
+                        }
+                        else if (income.IsActive && daysUntil <= 7)
+                        {
+                            <span class="small text-muted">(@(daysUntil == 0 ? "today" : daysUntil == 1 ? "tomorrow" : $"in {daysUntil} days"))</span>
+                        }
                         <button class="btn btn-sm btn-outline-success ms-1 px-1 py-0" title="Confirm received – advance to next period"
                                 @onclick="() => ConfirmReceived(income)">✓</button>
                     </td>
@@ -85,6 +103,11 @@ else
             </tr>
         </tfoot>
     </table>
+    <p class="small text-muted mb-0">
+        <strong>Next Payment:</strong> <strong>bold</strong> = coming in the next 7 days;
+        <span class="text-danger fw-semibold">red</span> = the payday has passed but hasn't been confirmed as received.
+        Click ✓ once the money is in your account to move it to the next payday.
+    </p>
 }
 
 @if (_sharedIncomes.Any())
@@ -115,6 +138,19 @@ else
             }
         </tbody>
     </table>
+}
+
+@* ── Paycheck plan ── *@
+@if (!_loading && _userId != 0)
+{
+    <hr class="my-4" />
+    <div id="plan">
+        <h2 class="h3 mb-1">Paycheck Plan
+            <PageInfoPopover Title="Paycheck Plan" Content="Every paycheck carries its fair share of every bill and debt, in proportion to its size, so no single paycheck has to cover a big payment like the mortgage. Bills that take partial payments are paid a share now; the rest have a share set aside and are paid in full on their due date. What's left is yours to spend." />
+        </h2>
+        <p class="text-muted">What to do with each paycheck: pay, set aside, and what's left to spend.</p>
+        <PaycheckPlanView UserId="_userId" Version="_planVersion" />
+    </div>
 }
 
 @* ── Income Modal ── *@
@@ -197,6 +233,15 @@ else
                         <input class="form-check-input" type="checkbox" id="chkActive" @bind="_editing.IsActive" />
                         <label class="form-check-label" for="chkActive">Active</label>
                     </div>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="chkInPlan" @bind="_editing.IncludeInPlan" />
+                        <label class="form-check-label" for="chkInPlan">
+                            Include in the paycheck plan
+                            <span class="text-muted small d-block">
+                                Turn off for income you don't want to count on, like a side gig or irregular bonuses. It still shows in cash flow.
+                            </span>
+                        </label>
+                    </div>
                     @if (_error is not null)
                     {
                         <div class="alert alert-danger">@_error</div>
@@ -243,6 +288,7 @@ else
     private string _bankIdStr = string.Empty;
     private string? _error;
     private IncomeModel? _deleteTarget;
+    private int _planVersion;   // bumped to refresh the paycheck plan after income or its projections change
 
     protected override async Task OnInitializedAsync()
     {
@@ -259,6 +305,7 @@ else
         _incomes = (await IncomeRepo.GetAllAsync(_userId, activeOnly: false)).ToList();
         _sharedIncomes = (await IncomeRepo.GetSharedWithMeAsync(_userId)).ToList();
         _loading = false;
+        _planVersion++;
     }
 
     private void OpenAddIncome()
@@ -282,7 +329,7 @@ else
             Name = i.Name, Description = i.Description,
             IncomeType = i.IncomeType, IsVariable = i.IsVariable,
             EstimatedAmount = i.EstimatedAmount, Frequency = i.Frequency,
-            NextPaymentDate = i.NextPaymentDate, IsActive = i.IsActive,
+            NextPaymentDate = i.NextPaymentDate, IsActive = i.IsActive, IncludeInPlan = i.IncludeInPlan,
             Notes = i.Notes
         };
         _bankIdStr = i.BankAccountId.HasValue ? i.BankAccountId.Value.ToString() : string.Empty;
@@ -311,6 +358,7 @@ else
             var saved = _incomes.FirstOrDefault(i => i.Id == _editing.Id);
             if (saved is not null)
                 await PushIncomeProjections(saved);
+            _planVersion++;
         }
     }
 
@@ -322,6 +370,7 @@ else
         var updated = _incomes.FirstOrDefault(i => i.Id == income.Id);
         if (updated is not null)
             await PushIncomeProjections(updated);
+        _planVersion++;
     }
 
     private async Task DeleteConfirmed()

@@ -50,10 +50,12 @@ public class DebtPayoffService
         {
             var strategyOrder = strategy switch
             {
-                PayoffStrategy.Avalanche => debts.OrderByDescending(d => d.EffectiveInterestRate(asOf)).ThenBy(d => d.Id).ToList(),
+                // Ties on today's rate (e.g. a 0% promo card vs. a 0% debt) go to the higher go-to rate: that balance
+                // costs the most once the promo ends, so clearing it first avoids the interest.
+                PayoffStrategy.Avalanche => debts.OrderByDescending(d => d.EffectiveInterestRate(asOf)).ThenByDescending(d => d.InterestRate).ThenBy(d => d.Id).ToList(),
                 PayoffStrategy.Snowball  => debts.OrderBy(d => balances[d.Id]).ThenBy(d => d.Id).ToList(),
                 PayoffStrategy.Custom    => debts.OrderBy(d => d.GroupSortOrder).ThenBy(d => d.Id).ToList(),
-                _                        => debts.OrderByDescending(d => d.EffectiveInterestRate(asOf)).ThenBy(d => d.Id).ToList()
+                _                        => debts.OrderByDescending(d => d.EffectiveInterestRate(asOf)).ThenByDescending(d => d.InterestRate).ThenBy(d => d.Id).ToList()
             };
             var urgent = strategyOrder.Where(d => d.IsPromoUrgent(asOf, PromoUrgencyHorizonMonths))
                                        .OrderBy(d => d.PromoExpirationDate);
@@ -69,7 +71,7 @@ public class DebtPayoffService
         var minSum = debts.Where(d => balances[d.Id] > 0).Sum(d => d.MinimumPayment);
         var surplus = Math.Max(0m, monthlyBudget - minSum);
         var focusDebt = strategy != PayoffStrategy.MinimumOnly
-            ? nextCycleOrder.FirstOrDefault(d => balances[d.Id] > 0 && !d.IsFixedPayment)
+            ? nextCycleOrder.FirstOrDefault(d => balances[d.Id] > 0 && d.AcceptsExtraPrincipal)
             : null;
         var nextPaymentAmounts = debts.ToDictionary(d => d.Id, d =>
         {
@@ -142,7 +144,7 @@ public class DebtPayoffService
             {
                 foreach (var debt in GetPriorityOrder(currentDate))
                 {
-                    if (balances[debt.Id] <= 0 || debt.IsFixedPayment) continue;
+                    if (balances[debt.Id] <= 0 || !debt.AcceptsExtraPrincipal) continue;
                     var extra = Math.Min(budgetRemaining, balances[debt.Id]);
                     balances[debt.Id] -= extra;
                     budgetRemaining -= extra;

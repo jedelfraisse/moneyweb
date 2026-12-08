@@ -28,6 +28,9 @@ public class Income
     public IncomeFrequency Frequency { get; set; }
     public DateOnly NextPaymentDate { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Counted on by the paycheck plan. Off for income the user doesn't want to plan around (a side gig,
+    /// irregular bonuses) — it still shows in cash flow, just not in the plan or "safe to spend now".</summary>
+    public bool IncludeInPlan { get; set; } = true;
     public string? OwnerDisplayName { get; set; }
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }

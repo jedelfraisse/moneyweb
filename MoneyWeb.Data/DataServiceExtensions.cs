@@ -26,6 +26,7 @@ public static class DataServiceExtensions
         services.AddScoped<IShareRepository>(_ => new ShareRepository(connectionString));
         services.AddScoped<ISharingContactRepository>(_ => new SharingContactRepository(connectionString));
         services.AddScoped<ICashFlowRepository>(_ => new CashFlowRepository(connectionString));
+        services.AddScoped<ICashFlowActionLogRepository>(_ => new CashFlowActionLogRepository(connectionString));
         services.AddScoped<ISinkingFundRepository, SinkingFundRepository>(
             _ => new SinkingFundRepository(connectionString));
         services.AddScoped<IKidRepository>(_ => new KidRepository(connectionString));
@@ -37,6 +38,8 @@ public static class DataServiceExtensions
         services.AddScoped<ISinkingFundProjectionService, SinkingFundProjectionService>();
         services.AddScoped<IBillCashFlowSyncService, BillCashFlowSyncService>();
         services.AddScoped<IMonthSnapshotService, MonthSnapshotService>();
+        services.AddScoped<IPaycheckPlanService, PaycheckPlanService>();
+        services.AddScoped<ICashFlowActionService, CashFlowActionService>();
         services.AddScoped<IBillPaymentService, BillPaymentService>();
         services.AddScoped<ICatchUpService, CatchUpService>();
 

@@ -11,8 +11,11 @@ public class Bill
     public int? AnnualMonth { get; set; }                   // 1–12; only used when Frequency = Annual
     public BillCategory Category { get; set; }
     public DebtPaymentMethod PaymentMethod { get; set; } = DebtPaymentMethod.Manual;
+    public PaymentFlexibility PaymentFlexibility { get; set; } = PaymentFlexibility.FullOnDueDate;
     public int? BankAccountId { get; set; }
     public int? DebtId { get; set; }                       // credit card / line of credit it's charged to, instead of a bank account
+    public DateOnly? CardChargesFrom { get; set; }         // first charge date that's on the card (set when linked to it)
+    public DateOnly? CardPaidThrough { get; set; }         // latest card due date whose payoff of this bill was cleared/skipped
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
@@ -25,6 +28,18 @@ public class Bill
 
     /// <summary>Charged to a credit card / line of credit: no bank cash flow of its own — the card's payment covers it.</summary>
     public bool IsChargedToCard => DebtId.HasValue;
+
+    /// <summary>Average monthly cost of this bill — e.g. an annual $120 bill is $10/mo, a weekly $10 bill ~$43.33/mo.</summary>
+    public decimal MonthlyEquivalent => Math.Round(Frequency switch
+    {
+        BillFrequency.Weekly     => Amount * 52m / 12m,
+        BillFrequency.BiWeekly   => Amount * 26m / 12m,
+        BillFrequency.BiMonthly  => Amount / 2m,
+        BillFrequency.Quarterly  => Amount / 3m,
+        BillFrequency.SemiAnnual => Amount / 6m,
+        BillFrequency.Annual     => Amount / 12m,
+        _                        => Amount
+    }, 2);
 
     /// <summary>Where the bill is paid from, for display.</summary>
     public string? PaymentAccountName => DebtName ?? BankAccountName;

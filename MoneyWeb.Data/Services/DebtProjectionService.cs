@@ -103,6 +103,11 @@ public class DebtProjectionService : IDebtProjectionService
     {
         if (payment.ReferenceId is { } debtId && !payment.IsExtraPayment)
             await _debtRepo.UpdateLastPaymentAsync(debtId, userId, payment.TransactionDate);
+        // A principal-only payment goes entirely to principal, so the balance drops by all of it. Regular payments are
+        // part interest — the balance is updated from the statement — and escrow or other extras don't touch it.
+        if (payment.ReferenceId is { } principalDebtId && payment.IsExtraPayment
+            && (payment.ExtraPaymentKind ?? ExtraPaymentKind.Principal) == ExtraPaymentKind.Principal)
+            await _debtRepo.ReduceBalanceAsync(principalDebtId, userId, Math.Abs(payment.Amount));
         await _cfRepo.DeleteAsync(payment.Id, userId);
         if (payment.ReferenceId is { } id)
             await PushDebtAsync(id, userId);

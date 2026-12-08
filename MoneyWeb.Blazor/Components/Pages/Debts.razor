@@ -15,6 +15,9 @@
 @inject ICashFlowRepository CashFlowRepo
 @inject IShareRepository ShareRepo
 @inject IDebtProjectionService DebtProjectionSvc
+@inject ICashFlowActionService ActionSvc
+@inject IBillRepository BillRepo
+@inject IBillCashFlowSyncService BillSyncSvc
 @inject ISinkingFundProjectionService SinkingFundProjectionSvc
 @inject ISinkingFundRepository SinkingFundRepo
 @inject SqidsEncoder<int> Sqids
@@ -431,6 +434,16 @@ else
 @if (allDebts.Any())
 {
     <h2 class="h5 mt-4">Pending Payments</h2>
+    @if (_clearedPaymentText is not null)
+    {
+        <div class="alert alert-secondary d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 small">
+            <span>@_clearedPaymentText</span>
+            <span>
+                <button class="btn btn-sm btn-outline-dark me-1" @onclick="UndoClearedPaymentAsync">↶ Undo</button>
+                <button type="button" class="btn-close align-middle" aria-label="Dismiss" @onclick="() => { _clearedPaymentText = null; _clearedPaymentLogId = null; }"></button>
+            </span>
+        </div>
+    }
     @if (userPending.Any())
     {
         <table class="table table-sm table-hover">
@@ -453,7 +466,7 @@ else
                             @txDebt.Name
                             @if (tx.IsExtraPayment)
                             {
-                                <span class="badge bg-success-subtle text-success-emphasis ms-1" title="On top of the monthly payment">Extra</span>
+                                <span class="badge bg-success-subtle text-success-emphasis ms-1" title="On top of the monthly payment">@ExtraKindBadge(tx.ExtraPaymentKind)</span>
                             }
                         </td>
                         <td class="text-nowrap">@tx.TransactionDate.ToString("MMM d, yyyy")</td>
@@ -504,7 +517,9 @@ else
                     <p>Mark <strong>@_confirmingPendingDebt?.Name</strong> payment of <strong>@_confirmingPendingPayment.Amount.ToString("C")</strong> on <strong>@_confirmingPendingPayment.TransactionDate.ToString("MMM d, yyyy")</strong> as cleared?</p>
                     <p class="text-muted small">
                         @(_confirmingPendingPayment.IsExtraPayment
-                            ? "It's an extra payment, so the debt's next due date stays as it is. It will be removed from pending payments."
+                            ? (_confirmingPendingPayment.ExtraPaymentKind ?? ExtraPaymentKind.Principal) == ExtraPaymentKind.Principal
+                ? $"It's extra principal, so the balance drops by {Math.Abs(_confirmingPendingPayment.Amount):C} and the next due date stays as it is."
+                : "It's an extra payment that doesn't lower the balance, and the next due date stays as it is."
                             : "This will update the debt's last payment date and remove it from pending payments.")
                     </p>
                 </div>
@@ -554,20 +569,24 @@ else
                         <label class="form-label d-block">This payment is</label>
                         <div class="form-check">
                             <input class="form-check-input" type="radio" name="payKind" id="payKindMonthly"
-                                   checked="@(!_schedulePaymentIsExtra)" @onchange="() => SetSchedulePaymentKind(false)" />
+                                   checked="@(_schedulePaymentKind is null)" @onchange="() => SetSchedulePaymentKind(null)" />
                             <label class="form-check-label" for="payKindMonthly">
                                 The monthly payment
                                 <span class="text-muted small d-block">Replaces the projected payment for that month.</span>
                             </label>
                         </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="payKind" id="payKindExtra"
-                                   checked="@_schedulePaymentIsExtra" @onchange="() => SetSchedulePaymentKind(true)" />
-                            <label class="form-check-label" for="payKindExtra">
-                                An extra payment
-                                <span class="text-muted small d-block">On top of the monthly payment — paying early, extra principal, a late fee.</span>
-                            </label>
-                        </div>
+                        @foreach (var kind in _schedulePaymentDebt.OfferedExtraPaymentKinds())
+                        {
+                            var k = kind;
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="payKind" id="payKind@(k)"
+                                       checked="@(_schedulePaymentKind == k)" @onchange="() => SetSchedulePaymentKind(k)" />
+                                <label class="form-check-label" for="payKind@(k)">
+                                    @ExtraKindTitle(k)
+                                    <span class="text-muted small d-block">@ExtraKindHelp(k)</span>
+                                </label>
+                            </div>
+                        }
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Pay from</label>
@@ -590,7 +609,7 @@ else
                     <div class="mb-3">
                         <label class="form-label">Notes (optional)</label>
                         <input class="form-control" @bind="_schedulePaymentNotes"
-                               placeholder="@(_schedulePaymentIsExtra ? "e.g., extra principal, late fee" : "")" />
+                               placeholder="@(_schedulePaymentKind == ExtraPaymentKind.Other ? "e.g., late fee" : "")" />
                     </div>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="chkPaySubmitted" @bind="_schedulePaymentSubmitted" />
@@ -718,6 +737,16 @@ else
                     </div>
                     @if (_editingDebt.DebtType == DebtType.CreditCard || _editingDebt.DebtType == DebtType.LineOfCredit)
                     {
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="chkPayOffCharges" @bind="_editingDebt.PayOffChargesMonthly" />
+                            <label class="form-check-label" for="chkPayOffCharges">
+                                Pay off bills charged to this card in full each month
+                                <span class="text-muted small d-block">
+                                    Recommended. Each charge shows in the paying bank account on the card's due date, on top of the
+                                    monthly payment. Turn off only to carry the charges on the balance.
+                                </span>
+                            </label>
+                        </div>
                         <div class="mb-3">
                             <label class="form-label">Credit Limit</label>
                             <input class="form-control" type="number" step="0.01" @bind="_editingDebt.CreditLimit" />
@@ -807,6 +836,14 @@ else
                         }
                     </div>
                     <div class="mb-3">
+                        <label class="form-label">How it can be paid</label>
+                        <select class="form-select" @bind="_editingDebt.PaymentFlexibility">
+                            <option value="@PaymentFlexibility.FullOnDueDate">Full payment on the due date</option>
+                            <option value="@PaymentFlexibility.PartsEarly">Can pay in parts, early (e.g. half each paycheck)</option>
+                        </select>
+                        <div class="form-text">Check with the lender: some hold partial payments until the full amount arrives.</div>
+                    </div>
+                    <div class="mb-3">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="chkFixedPayment"
                                    @bind="_editingDebt.IsFixedPayment" />
@@ -814,6 +851,25 @@ else
                                 Fixed payment — lender does not allow extra payments
                             </label>
                         </div>
+                        @if (!_editingDebt.IsFixedPayment)
+                        {
+                            <div class="ms-4 mt-1">
+                                <div class="small text-muted mb-1">Extra payments the lender accepts:</div>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="checkbox" id="chkExtraPrincipal"
+                                           checked="@_editingDebt.AcceptedExtraPayments.HasFlag(ExtraPaymentKinds.Principal)"
+                                           @onchange="e => SetAcceptedExtra(ExtraPaymentKinds.Principal, e.Value is true)" />
+                                    <label class="form-check-label" for="chkExtraPrincipal">Principal only</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="checkbox" id="chkExtraEscrow"
+                                           checked="@_editingDebt.AcceptedExtraPayments.HasFlag(ExtraPaymentKinds.Escrow)"
+                                           @onchange="e => SetAcceptedExtra(ExtraPaymentKinds.Escrow, e.Value is true)" />
+                                    <label class="form-check-label" for="chkExtraEscrow">Escrow</label>
+                                </div>
+                                <div class="form-text">Payoff plans put extra money only toward debts that take principal-only payments.</div>
+                            </div>
+                        }
                     </div>
                     <div class="mb-3">
                         <div class="form-check">
@@ -1292,6 +1348,17 @@ else
     private CashFlowTransaction? _confirmingPendingPayment;
     private Debt? _confirmingPendingDebt;
     private CashFlowTransaction? _deletingPendingPayment;
+    private int? _clearedPaymentLogId;   // Undo for the pending payment just confirmed
+    private string? _clearedPaymentText;
+
+    private async Task UndoClearedPaymentAsync()
+    {
+        if (_clearedPaymentLogId is not { } id) return;
+        await ActionSvc.UndoAsync(id, _userId);
+        _clearedPaymentLogId = null;
+        _clearedPaymentText = null;
+        await LoadAsync();
+    }
 
     // Pay modal (records a pending payment — the monthly one or an extra one — on any debt)
     private bool _showSchedulePaymentModal;
@@ -1300,7 +1367,7 @@ else
     private decimal _schedulePaymentAmount;
     private string _schedulePaymentNotes = string.Empty;
     private string? _schedulePaymentError;
-    private bool _schedulePaymentIsExtra;
+    private ExtraPaymentKind? _schedulePaymentKind;   // null = the monthly payment
     private bool _schedulePaymentSubmitted;
     private int _schedulePaymentAccountId;   // 0 = none chosen
 
@@ -1575,13 +1642,14 @@ else
             BankAccountId = d.BankAccountId,
             Name = d.Name, Lender = d.Lender, DebtType = d.DebtType, Balance = d.Balance, CreditLimit = d.CreditLimit,
             InterestRate = d.InterestRate, MinimumPayment = d.MinimumPayment,
-            IsFixedPayment = d.IsFixedPayment,
+            IsFixedPayment = d.IsFixedPayment, PaymentFlexibility = d.PaymentFlexibility, AcceptedExtraPayments = d.AcceptedExtraPayments,
             PaymentDayOfMonth = d.PaymentDayOfMonth, LastPaymentDate = d.LastPaymentDate,
             PaymentMethod = d.PaymentMethod,
             PayoffDate = d.PayoffDate, IsActive = d.IsActive,
             PromoInterestRate = d.PromoInterestRate, PromoExpirationDate = d.PromoExpirationDate,
             PromoStartDate = d.PromoStartDate, PromoOriginalBalance = d.PromoOriginalBalance,
-            PromoExpirationBehavior = d.PromoExpirationBehavior
+            PromoExpirationBehavior = d.PromoExpirationBehavior,
+            PayOffChargesMonthly = d.PayOffChargesMonthly
         };
         _groupIdStr = d.GroupId.HasValue ? d.GroupId.Value.ToString() : string.Empty;
         _debtBankIdStr = d.BankAccountId.HasValue ? d.BankAccountId.Value.ToString() : string.Empty;
@@ -1710,6 +1778,10 @@ else
             await DebtProjectionSvc.PushGroupAsync(newGroupId.Value, _userId);
         else
             await DebtProjectionSvc.PushDebtAsync(savedId, _userId);
+
+        // Bills charged to this card are paid off on its due date from its account — both may have changed.
+        foreach (var bill in (await BillRepo.GetAllAsync(_userId, activeOnly: false)).Where(b => b.DebtId == savedId))
+            await BillSyncSvc.SyncAsync(bill, _userId);
     }
 
     private void ConfirmDeleteDebt(Debt d) => _deleteDebtTarget = d;
@@ -1927,15 +1999,41 @@ else
         _schedulePaymentNotes = string.Empty;
         _schedulePaymentSubmitted = false;
         _schedulePaymentError = null;
-        // The monthly payment is already projected for every debt with an account, so Pay usually means extra.
-        SetSchedulePaymentKind(isExtra: true);
+        // The monthly payment is already projected for every debt with an account, so Pay usually means extra —
+        // principal when the lender takes it.
+        SetSchedulePaymentKind(debt.AcceptsExtraPrincipal ? ExtraPaymentKind.Principal : null);
         _showSchedulePaymentModal = true;
     }
 
-    private void SetSchedulePaymentKind(bool isExtra)
+    private void SetAcceptedExtra(ExtraPaymentKinds kind, bool on) =>
+        _editingDebt.AcceptedExtraPayments = on ? _editingDebt.AcceptedExtraPayments | kind : _editingDebt.AcceptedExtraPayments & ~kind;
+
+    private static string ExtraKindTitle(ExtraPaymentKind k) => k switch
+    {
+        ExtraPaymentKind.Principal => "Extra principal (principal only)",
+        ExtraPaymentKind.Escrow    => "Escrow",
+        _                          => "A fee or other charge"
+    };
+
+    private static string ExtraKindHelp(ExtraPaymentKind k) => k switch
+    {
+        ExtraPaymentKind.Principal => "On top of the monthly payment. Lowers the balance by the full amount when it clears.",
+        ExtraPaymentKind.Escrow    => "Covers a tax or insurance shortage. Doesn't lower the balance.",
+        _                          => "A late fee or similar. Doesn't lower the balance."
+    };
+
+    private static string ExtraKindBadge(ExtraPaymentKind? k) => k switch
+    {
+        ExtraPaymentKind.Escrow => "Escrow",
+        ExtraPaymentKind.Other  => "Fee / other",
+        _                       => "Extra principal"
+    };
+
+    private void SetSchedulePaymentKind(ExtraPaymentKind? kind)
     {
         if (_schedulePaymentDebt is null) return;
-        _schedulePaymentIsExtra = isExtra;
+        _schedulePaymentKind = kind;
+        var isExtra = kind is not null;
         var today = DateOnly.FromDateTime(DateTime.Today);
         _schedulePaymentDate = isExtra ? today : _schedulePaymentDebt.NextPaymentDate ?? today;
         _schedulePaymentAmount = isExtra ? 0 : _schedulePaymentDebt.TotalMonthlyPayment;
@@ -1961,7 +2059,13 @@ else
             return;
         }
         var debt = _schedulePaymentDebt;
-        var label = _schedulePaymentIsExtra ? "Extra Debt Payment" : "Debt Payment";
+        var label = _schedulePaymentKind switch
+        {
+            ExtraPaymentKind.Principal => "Extra Principal Payment",
+            ExtraPaymentKind.Escrow    => "Escrow Payment",
+            ExtraPaymentKind.Other     => "Extra Debt Payment",
+            _                          => "Debt Payment"
+        };
         await DebtProjectionSvc.SchedulePaymentAsync(new CashFlowTransaction
         {
             BankAccountId = _schedulePaymentAccountId,
@@ -1976,7 +2080,8 @@ else
             IsProjected = true,
             IsManualOverride = true,
             IsSubmitted = _schedulePaymentSubmitted,
-            IsExtraPayment = _schedulePaymentIsExtra,
+            IsExtraPayment = _schedulePaymentKind is not null,
+            ExtraPaymentKind = _schedulePaymentKind,
         });
         CloseSchedulePaymentModal();
         await LoadAsync();
@@ -1991,7 +2096,9 @@ else
     private async Task ConfirmPendingPaymentAsync()
     {
         if (_confirmingPendingPayment is null) return;
-        await DebtProjectionSvc.ClearPaymentAsync(_confirmingPendingPayment, _userId);
+        var cleared = _confirmingPendingPayment;
+        _clearedPaymentLogId = await ActionSvc.ClearAsync(cleared, _userId);
+        _clearedPaymentText = $"Cleared \"{cleared.Description}\" ({Math.Abs(cleared.Amount):C}).";
         _confirmingPendingPayment = null;
         _confirmingPendingDebt = null;
         await LoadAsync();

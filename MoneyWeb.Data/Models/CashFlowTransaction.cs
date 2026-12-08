@@ -17,6 +17,7 @@ public class CashFlowTransaction
     public bool IsManualOverride { get; set; }      // user customised this date — skip on auto-regen
     public bool IsAutoDraft { get; set; }           // vendor pulls automatically; date is fixed
     public bool IsExtraPayment { get; set; }        // debt payment on top of the monthly one, not in place of it
+    public ExtraPaymentKind? ExtraPaymentKind { get; set; } // what an extra payment goes toward (principal, escrow, other)
     public PayoffStrategy? GeneratedByStrategy { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -30,7 +31,11 @@ public enum TransactionCategory
     Income,
     SinkingFundContribution,
     SinkingFundPayment,
-    Other
+    Other,
+    /// <summary>Paying off a bill that was charged to a credit card / line of credit: leaves the account that pays the
+    /// card on the card's due date. ReferenceId is the bill. Clearing it doesn't record a bill occurrence — the charge
+    /// itself already happened on the card.</summary>
+    CardCharge
 }
 
 /// <summary>

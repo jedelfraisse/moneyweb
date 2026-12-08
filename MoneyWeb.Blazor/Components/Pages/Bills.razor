@@ -437,6 +437,18 @@ else
                             </select>
                         </div>
                         <div class="col-md-8">
+                            <label class="form-label">How it can be paid</label>
+                            <select class="form-select" @bind="_editing.PaymentFlexibility">
+                                <option value="@PaymentFlexibility.FullOnDueDate">Full amount on the due date</option>
+                                <option value="@PaymentFlexibility.PartsEarly">Can pay in parts, early</option>
+                            </select>
+                            <div class="form-text">
+                                @(_editing.PaymentFlexibility == PaymentFlexibility.PartsEarly
+                                    ? "Each paycheck can pay a share of it before it's due."
+                                    : "Each paycheck sets a share aside; it's paid in full on the due date.")
+                            </div>
+                        </div>
+                        <div class="col-md-8">
                             <label class="form-label">Payment Account <span class="text-muted">(optional)</span></label>
                             <select class="form-select" @bind="_paymentAccountStr">
                                 <option value="">— None —</option>
@@ -462,7 +474,8 @@ else
                             @if (_paymentAccountStr.StartsWith(CardPrefix))
                             {
                                 <div class="form-text">
-                                    Charged to the card, so it adds nothing to a bank account's cash flow — the card's own payment covers it.
+                                    Charged to the card. If the card pays off its charges each month, the payoff shows in the bank
+                                    account that pays the card, on the card's due date.
                                 </div>
                             }
                         </div>
@@ -814,8 +827,9 @@ else
         {
             Id = bill.Id, UserId = bill.UserId, Name = bill.Name, Amount = bill.Amount,
             Frequency = bill.Frequency, DayDue = bill.DayDue, AnnualMonth = bill.AnnualMonth,
-            Category = bill.Category, PaymentMethod = bill.PaymentMethod,
+            Category = bill.Category, PaymentMethod = bill.PaymentMethod, PaymentFlexibility = bill.PaymentFlexibility,
             BankAccountId = bill.BankAccountId, DebtId = bill.DebtId, Notes = bill.Notes, IsActive = bill.IsActive,
+            CardChargesFrom = bill.CardChargesFrom, CardPaidThrough = bill.CardPaidThrough,
             LastOccurrenceDueDate = bill.LastOccurrenceDueDate
         };
         _paymentAccountStr = bill.DebtId is { } did ? $"{CardPrefix}{did}"
@@ -859,7 +873,14 @@ else
 
         // A bill is paid from a bank account or charged to a card — never both.
         _editing.BankAccountId = _paymentAccountStr.StartsWith(BankPrefix) && int.TryParse(_paymentAccountStr[BankPrefix.Length..], out var bid) ? bid : null;
+        var previousDebtId = _bills.FirstOrDefault(b => b.Id == _editing.Id)?.DebtId;
         _editing.DebtId = _paymentAccountStr.StartsWith(CardPrefix) && int.TryParse(_paymentAccountStr[CardPrefix.Length..], out var did) ? did : null;
+        // Moved onto a (different) card: its charges count from today — earlier ones were paid wherever it was before.
+        if (_editing.DebtId != previousDebtId || _editing.Id == 0)
+        {
+            _editing.CardChargesFrom = _editing.DebtId.HasValue ? DateOnly.FromDateTime(DateTime.Today) : null;
+            _editing.CardPaidThrough = null;
+        }
 
         // Derive DayDue (and AnnualMonth) from the date picker
         ApplyScheduleFromChosenDate(_editing);
@@ -910,10 +931,13 @@ else
 
         // Resolve the bill's still-upcoming Transactions-page entries before the bill itself is gone —
         // either drop them with it, or detach + keep them as standalone manual entries.
-        if (deleteFutureTransactions)
-            await CashFlowRepo.DeleteAllProjectedForSourceAsync(_deletingBill.Id, user.Id, TransactionCategory.Bill);
-        else
-            await CashFlowRepo.DetachSourceKeepAsManualAsync(_deletingBill.Id, user.Id, TransactionCategory.Bill);
+        foreach (var category in new[] { TransactionCategory.Bill, TransactionCategory.CardCharge })
+        {
+            if (deleteFutureTransactions)
+                await CashFlowRepo.DeleteAllProjectedForSourceAsync(_deletingBill.Id, user.Id, category);
+            else
+                await CashFlowRepo.DetachSourceKeepAsManualAsync(_deletingBill.Id, user.Id, category);
+        }
 
         await BillRepo.DeleteAsync(_deletingBill.Id, user.Id);
         _occurrences.Remove(_deletingBill.Id);
@@ -1096,6 +1120,9 @@ else
 
         // Always reload so the next due date and open bills list reflects the new occurrence
         await LoadAsync();
+        // A card-charged bill's payoffs follow its (possibly new) amount.
+        if (_editingOcc.BillId is { } savedBillId && _bills.FirstOrDefault(b => b.Id == savedBillId) is { IsChargedToCard: true } cardBill)
+            await SyncSvc.SyncAsync(cardBill, user.Id);
         CloseActualModal();
     }
 

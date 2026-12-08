@@ -11,6 +11,7 @@
 @inject IIncomeRepository IncomeRepo
 @inject IBillRepository BillRepo
 @inject IDebtProjectionService DebtProjectionSvc
+@inject ICashFlowActionService ActionSvc
 @inject NavigationManager Nav
 @inject SqidsEncoder<int> Sqids
 
@@ -59,6 +60,59 @@ else
             <button class="btn btn-primary" @onclick="OpenAddModal">+ Add Transaction</button>
         </div>
     </div>
+
+    @if (_lastActionText is not null && _lastActionLogId is { } lastId)
+    {
+        <div class="alert alert-secondary d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+            <span>@_lastActionText</span>
+            <span>
+                <button class="btn btn-sm btn-outline-dark me-1" @onclick="() => UndoAsync(lastId)">↶ Undo</button>
+                <button type="button" class="btn-close align-middle" aria-label="Dismiss" @onclick="() => { _lastActionText = null; _lastActionLogId = null; }"></button>
+            </span>
+        </div>
+    }
+    @if (_undoMessage is not null)
+    {
+        <div class="alert alert-success alert-dismissible py-2">
+            @_undoMessage
+            <button type="button" class="btn-close" @onclick="() => _undoMessage = null"></button>
+        </div>
+    }
+    @if (_recentActions.Count > 0)
+    {
+        <div class="mb-3">
+            <button class="btn btn-sm btn-link p-0" @onclick="() => _showRecentActions = !_showRecentActions">
+                @(_showRecentActions ? "▲" : "▼") Recently cleared or skipped (@_recentActions.Count) — undo one
+            </button>
+            @if (_showRecentActions)
+            {
+                <div class="table-responsive mt-2">
+                    <table class="table table-sm small align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>When</th><th></th><th>Entry</th><th class="text-center">Date</th><th class="text-end">Amount</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in _recentActions)
+                            {
+                                var logId = a.Id;
+                                <tr>
+                                    <td class="text-muted text-nowrap">@a.CreatedAt.ToLocalTime().ToString("MMM d, h:mm tt")</td>
+                                    <td>
+                                        <span class="badge @(a.Action == CashFlowAction.Cleared ? "bg-success" : "bg-secondary")">@(a.Action == CashFlowAction.Cleared ? "Cleared" : "Skipped")</span>
+                                    </td>
+                                    <td>@a.Description</td>
+                                    <td class="text-center text-nowrap">@a.TransactionDate.ToString("MMM d, yyyy")</td>
+                                    <td class="text-end text-nowrap">@a.Amount.ToString("C")</td>
+                                    <td class="text-end"><button class="btn btn-sm btn-outline-secondary py-0" @onclick="() => UndoAsync(logId)">↶ Undo</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-text">Undo puts the entry back as pending and reverses what clearing or skipping changed. Undo the newest first if you undo several.</div>
+            }
+        </div>
+    }
 
     @if (_days.Count > 0)
     {
@@ -231,7 +285,7 @@ else
                                     }
                                     else if (t.IsManualOverride && t.Category == TransactionCategory.DebtPayment)
                                     {
-                                        <span class="badge bg-warning text-dark">⏳ Pending @(t.IsExtraPayment ? "Extra " : "")Payment</span>
+                                        <span class="badge bg-warning text-dark">⏳ Pending @(t.IsExtraPayment ? t.ExtraPaymentKind switch { ExtraPaymentKind.Escrow => "Escrow ", ExtraPaymentKind.Other => "Extra ", _ => "Extra Principal " } : "")Payment</span>
                                     }
                                     else if (t.IsManualOverride)
                                     {
@@ -421,6 +475,13 @@ else
 
     private int _bankAccountId;
     private bool _loading = true;
+
+    // Undo for Clear / Skip: the action just taken, and recent ones (last 30 days) for this account.
+    private int? _lastActionLogId;
+    private string? _lastActionText;
+    private string? _undoMessage;
+    private List<CashFlowActionLog> _recentActions = [];
+    private bool _showRecentActions;
     private int _userId;
     private BankAccount? _account;
     private List<MonthGroup> _months = [];
@@ -468,6 +529,7 @@ else
             (TransactionCategory.DebtPayment, int id)           => $"/debts/{Sqids.Encode(id)}",
             (TransactionCategory.LoanRepaymentReceived, int id) => $"/loans/{Sqids.Encode(id)}",
             (TransactionCategory.Bill, _) when t.ReferenceId.HasValue || t.BillOccurrenceId.HasValue => "/bills",
+            (TransactionCategory.CardCharge, not null)          => "/bills",
             (TransactionCategory.Income, not null)              => "/income",
             _                                                   => null
         };
@@ -495,6 +557,7 @@ else
 
     private async Task LoadAsync()
     {
+        _recentActions = (await ActionSvc.GetRecentAsync(_userId, _bankAccountId)).ToList();
         // Reach well back so still-pending items from past months (not yet skipped/confirmed/cleared)
         // stay visible and keep dragging the running balance until they're actioned. Cleared and skipped
         // rows are deleted outright, so nothing stale accumulates behind this window. Anything older still
@@ -598,23 +661,6 @@ else
         await LoadAsync();
     }
 
-    private async Task MarkProcessed(CashFlowTransaction t)
-    {
-        await CashFlowRepo.DeleteAsync(t.Id, _userId);
-        await LoadAsync();
-    }
-
-    private async Task SkipTransaction(CashFlowTransaction t)
-    {
-        // Skipping a bill CF transaction also removes the corresponding open bill occurrence
-        if (t.Category == TransactionCategory.Bill && t.BillOccurrenceId is { } occId)
-            await BillRepo.DeleteOccurrenceAsync(occId, _userId);
-        else if (t.Category == TransactionCategory.Bill && t.ReferenceId.HasValue)
-            await BillRepo.DeleteOccurrenceByBillAndPayDateAsync(t.ReferenceId.Value, _userId, t.TransactionDate);
-        await CashFlowRepo.DeleteAsync(t.Id, _userId);
-        await LoadAsync();
-    }
-
     private async Task UpdateLinkedOccurrenceAsync(int occurrenceId, Action<BillOccurrence> change)
     {
         var occ = await BillRepo.GetOccurrenceByIdAsync(occurrenceId, _userId);
@@ -638,39 +684,21 @@ else
     {
         if (_confirmingTransaction is null) return;
         var tx = _confirmingTransaction;
-        // Income: whether cleared or skipped, this occurrence is resolved either way — advance
-        // NextPaymentDate to the period following the occurrence actually being handled (tx.TransactionDate),
-        // not just whatever NextPaymentDate currently holds, which can drift if occurrences are handled
-        // out of order (previously this only ran on Clear, and always advanced from the stored value).
-        if (tx.Category == TransactionCategory.Income && tx.ReferenceId.HasValue)
-            await IncomeRepo.AdvanceNextPaymentFromAsync(tx.ReferenceId.Value, _userId, tx.TransactionDate);
-        // When clearing a debt payment, advance the debt's last payment date (not for an extra payment) and re-push projections
-        if (_confirmIsClearing && tx.Category == TransactionCategory.DebtPayment && tx.ReferenceId.HasValue)
-        {
-            await DebtProjectionSvc.ClearPaymentAsync(tx, _userId);
-            CancelConfirm();
-            await LoadAsync();
-            return;
-        }
-        // Bills: clearing closes the open occurrence (or records one, e.g. for an auto-draft) so the Bills page
-        // doesn't keep it open and its next due date advances; skipping removes the open occurrence.
-        if (tx.Category == TransactionCategory.Bill && tx.BillOccurrenceId is { } occId)
-        {
-            // Linked to one exact occurrence (one-offs, sinking-fund bills, anything added from the Bills page).
-            if (_confirmIsClearing)
-                await BillRepo.ConfirmOccurrenceAsync(occId, _userId, Math.Abs(tx.Amount));
-            else
-                await BillRepo.DeleteOccurrenceAsync(occId, _userId);
-        }
-        else if (tx.Category == TransactionCategory.Bill && tx.ReferenceId.HasValue)
-        {
-            if (_confirmIsClearing)
-                await BillRepo.ConfirmPaymentByBillAndPayDateAsync(tx.ReferenceId.Value, _userId, tx.TransactionDate, Math.Abs(tx.Amount));
-            else
-                await BillRepo.DeleteOccurrenceByBillAndPayDateAsync(tx.ReferenceId.Value, _userId, tx.TransactionDate);
-        }
-        await CashFlowRepo.DeleteAsync(tx.Id, _userId);
+        var clearing = _confirmIsClearing;
+        // The service updates whatever the entry belongs to (income, debt, bill, card payoff) and keeps a snapshot
+        // so the action can be undone.
+        _lastActionLogId = clearing ? await ActionSvc.ClearAsync(tx, _userId) : await ActionSvc.SkipAsync(tx, _userId);
+        _lastActionText = $"{(clearing ? "Cleared" : "Skipped")} \"{tx.Description}\" ({Math.Abs(tx.Amount):C}, {tx.TransactionDate:MMM d}).";
+        _undoMessage = null;
         CancelConfirm();
+        await LoadAsync();
+    }
+
+    private async Task UndoAsync(int logId)
+    {
+        var result = await ActionSvc.UndoAsync(logId, _userId);
+        _undoMessage = result.Message;
+        if (_lastActionLogId == logId) { _lastActionLogId = null; _lastActionText = null; }
         await LoadAsync();
     }
 

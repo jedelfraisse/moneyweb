@@ -10,6 +10,7 @@
 @inject IIncomeRepository IncomeRepository
 @inject ISinkingFundRepository SinkingFundRepository
 @inject IMonthSnapshotService MonthSnapshotService
+@inject IPaycheckPlanService PaycheckPlanService
 @inject ICashFlowRepository CashFlowRepository
 @inject SqidsEncoder<int> Sqids
 @inject IUserRepository UserRepository
@@ -93,6 +94,72 @@ else
                 @(_staleCount == 1 ? "is" : "are") still pending. Already handled? Catch up to clear them all at once and start fresh from this month.
             </span>
             <a href="/catch-up" class="btn btn-sm btn-dark">Catch up</a>
+        </div>
+    }
+
+    @* ── Paycheck plan: what can I spend, and what does the next paycheck cover? ── *@
+    @if (_paycheckPlan is { PlannedMonthlyIncome: > 0 } pp)
+    {
+        var next = pp.Paychecks.FirstOrDefault(a => a.Paycheck.Date >= pp.Today);
+        <div class="card mb-4 @(pp.MonthlyShortfall > 0 ? "border-danger" : "border-success")">
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <div class="text-muted small">Safe to spend now</div>
+                    @if (pp.SafeToSpendNow is { } safe)
+                    {
+                        <div class="fs-3 fw-bold @(safe < 0 ? "text-danger" : "text-success")">@safe.ToString("C")</div>
+                        <div class="small text-muted">Without going below $0 through @pp.SafeToSpendThrough!.Value.ToString("MMM d"), with everything in cash flow paid</div>
+                    }
+                    else
+                    {
+                        <div class="fs-3 fw-bold">—</div>
+                    }
+                </div>
+                @if (next is not null)
+                {
+                    <div>
+                        <div class="text-muted small">Next paycheck · @next.Paycheck.Date.ToString("MMM d")</div>
+                        @if (next.Paycheck.IsExtra)
+                        {
+                            <div class="fw-semibold text-success">@next.Paycheck.Amount.ToString("C") extra paycheck — free for debt or a buffer</div>
+                        }
+                        else
+                        {
+                            <div class="fw-semibold">
+                                @next.Paycheck.Amount.ToString("C") → @((next.PayNowTotal + next.SetAsideTotal).ToString("C")) bills &amp; debts,
+                                @if (next.SafeToSpend < 0)
+                                {
+                                    <span class="text-danger">@Math.Abs(next.SafeToSpend).ToString("C") short</span>
+                                }
+                                else
+                                {
+                                    <span class="@(next.HeldBack > 0 ? "text-warning-emphasis" : "text-success")">@next.Spendable.ToString("C") to spend</span>
+                                }
+                            </div>
+                            @if (next.HeldBack > 0)
+                            {
+                                <div class="small text-warning-emphasis">Hold @next.HeldBack.ToString("C") for bills before the paycheck after next</div>
+                            }
+                        }
+                    </div>
+                }
+                @if (pp.SafeToSpendThrough is { } stillThrough)
+                {
+                    <div>
+                        <div class="text-muted small">Still to come out through @stillThrough.ToString("MMM d")</div>
+                        <div class="fw-semibold">@pp.StillToComeOutTotal.ToString("C") <span class="text-muted fw-normal small">· @pp.StillToComeOut.Count items</span></div>
+                        @if (pp.PendingFromBeforeToday.Count > 0)
+                        {
+                            <div class="small text-warning-emphasis">@pp.PendingFromBeforeToday.Count from before today still pending — <a href="/catch-up">catch up</a> if already paid</div>
+                        }
+                    </div>
+                }
+                @if (pp.MonthlyShortfall > 0)
+                {
+                    <div class="text-danger small fw-semibold">⚠ Bills and debts are @pp.MonthlyShortfall.ToString("C")/mo more than income</div>
+                }
+                <a href="/income#plan" class="btn btn-sm btn-outline-primary">Paycheck plan →</a>
+            </div>
         </div>
     }
 
@@ -373,6 +440,7 @@ else
     private bool _loading = true;
     private User? _currentUser;
     private MonthSnapshot? _month;
+    private PaycheckPlan? _paycheckPlan;
     private int _staleCount;
     private readonly DateOnly _monthStart = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
@@ -457,6 +525,7 @@ else
             _outstandingLoanBalance = loans.Sum(l => l.Balance);
 
             _month = await MonthSnapshotService.GetAsync(_currentUser.Id, DateOnly.FromDateTime(DateTime.Today));
+            _paycheckPlan = await PaycheckPlanService.GetAsync(_currentUser.Id, DateOnly.FromDateTime(DateTime.Today));
 
             // Leftovers from earlier months: pending cash flow and open bills that were never cleared or skipped.
             _staleCount = (await CashFlowRepository.GetPendingBeforeAsync(_currentUser.Id, _monthStart)).Count()

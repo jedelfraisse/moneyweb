@@ -39,4 +39,11 @@ public interface IBillRepository
     /// BillOccurrenceId, or for older rows by bill + pay date. Either it was never added to cash flow (no bank
     /// account, a one-off) or its payment was cleared/skipped on the Transactions page.</summary>
     Task<IEnumerable<int>> GetOpenOccurrenceIdsMissingCashFlowAsync(int userId);
+
+    /// <summary>A card payoff of this bill was cleared or skipped on <paramref name="paidThrough"/>: don't generate payoffs
+    /// on or before that date again. Only ever moves the date forward.</summary>
+    Task SetCardPaidThroughAsync(int billId, int userId, DateOnly paidThrough);
+
+    /// <summary>Undo: set CardPaidThrough back to <paramref name="previous"/>, only if it's still <paramref name="expectedCurrent"/>.</summary>
+    Task RestoreCardPaidThroughAsync(int billId, int userId, DateOnly? expectedCurrent, DateOnly? previous);
 }

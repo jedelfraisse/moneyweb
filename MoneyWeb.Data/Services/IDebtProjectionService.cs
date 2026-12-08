@@ -19,7 +19,8 @@ public interface IDebtProjectionService
 
     /// <summary>
     /// A pending debt payment has cleared: remove it from cash flow and refresh the debt's projections. A regular
-    /// payment also records the debt's last payment date, moving its next due date on; an extra payment doesn't.
+    /// payment also records the debt's last payment date, moving its next due date on; an extra payment doesn't. A
+    /// principal-only extra payment lowers the debt's balance by its amount; escrow and other extras don't.
     /// </summary>
     Task ClearPaymentAsync(CashFlowTransaction payment, int userId);
 }

@@ -38,12 +38,12 @@ public class DebtRepository(string connectionString) : IDebtRepository
             INSERT INTO Debts (UserId, GroupId, GroupSortOrder, BankAccountId, Name, Lender, DebtType, Balance, CreditLimit, InterestRate, MinimumPayment,
                                IsFixedPayment, PaymentDayOfMonth, LastPaymentDate, PaymentMethod, PayoffDate, IsActive,
                                PromoInterestRate, PromoExpirationDate, PromoStartDate, PromoOriginalBalance, PromoExpirationBehavior,
-                               CreatedAt, UpdatedAt)
+                               PayOffChargesMonthly, PaymentFlexibility, AcceptedExtraPayments, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES (@UserId, @GroupId, @GroupSortOrder, @BankAccountId, @Name, @Lender, @DebtType, @Balance, @CreditLimit, @InterestRate, @MinimumPayment,
                     @IsFixedPayment, @PaymentDayOfMonth, @LastPaymentDate, @PaymentMethod, @PayoffDate, @IsActive,
                     @PromoInterestRate, @PromoExpirationDate, @PromoStartDate, @PromoOriginalBalance, @PromoExpirationBehavior,
-                    GETUTCDATE(), GETUTCDATE())
+                    @PayOffChargesMonthly, @PaymentFlexibility, @AcceptedExtraPayments, GETUTCDATE(), GETUTCDATE())
             """;
         return await conn.ExecuteScalarAsync<int>(sql, debt);
     }
@@ -63,6 +63,8 @@ public class DebtRepository(string connectionString) : IDebtRepository
                 PromoInterestRate = @PromoInterestRate, PromoExpirationDate = @PromoExpirationDate,
                 PromoStartDate = @PromoStartDate, PromoOriginalBalance = @PromoOriginalBalance,
                 PromoExpirationBehavior = @PromoExpirationBehavior,
+                PayOffChargesMonthly = @PayOffChargesMonthly,
+                PaymentFlexibility = @PaymentFlexibility, AcceptedExtraPayments = @AcceptedExtraPayments,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """;
@@ -72,10 +74,21 @@ public class DebtRepository(string connectionString) : IDebtRepository
     public async Task DeleteAsync(int id, int userId)
     {
         using var conn = Connect();
-        await conn.ExecuteAsync("""
-            UPDATE Bills SET DebtId = NULL WHERE DebtId = @Id AND UserId = @UserId;
+        await conn.ExecuteAsync($"""
+            DELETE FROM CashFlowTransactions
+            WHERE UserId = @UserId AND IsProjected = 1 AND Category = {(int)TransactionCategory.CardCharge}
+              AND ReferenceId IN (SELECT Id FROM Bills WHERE DebtId = @Id AND UserId = @UserId);
+            UPDATE Bills SET DebtId = NULL, CardChargesFrom = NULL, CardPaidThrough = NULL WHERE DebtId = @Id AND UserId = @UserId;
             DELETE FROM Debts WHERE Id = @Id AND UserId = @UserId;
             """, new { Id = id, UserId = userId });
+    }
+
+    public async Task ReduceBalanceAsync(int id, int userId, decimal amount)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync(
+            "UPDATE Debts SET Balance = CASE WHEN Balance > @Amount THEN Balance - @Amount ELSE 0 END, UpdatedAt = GETUTCDATE() WHERE Id = @Id AND UserId = @UserId",
+            new { Id = id, UserId = userId, Amount = amount });
     }
 
     public async Task UpdateLastPaymentAsync(int id, int userId, DateOnly paymentDate)
@@ -184,5 +197,24 @@ public class DebtRepository(string connectionString) : IDebtRepository
         await conn.ExecuteAsync(
             "DELETE FROM DebtFees WHERE Id = @Id AND UserId = @UserId",
             new { Id = id, UserId = userId });
+    }
+
+    public async Task RestoreLastPaymentAsync(int id, int userId, DateOnly? expectedCurrent, DateOnly? previous)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync(
+            """
+            UPDATE Debts SET LastPaymentDate = @Previous, UpdatedAt = GETUTCDATE()
+            WHERE Id = @Id AND UserId = @UserId
+              AND (LastPaymentDate = @Expected OR (LastPaymentDate IS NULL AND @Expected IS NULL))
+            """, new { Id = id, UserId = userId, Expected = expectedCurrent, Previous = previous });
+    }
+
+    public async Task IncreaseBalanceAsync(int id, int userId, decimal amount)
+    {
+        using var conn = Connect();
+        await conn.ExecuteAsync(
+            "UPDATE Debts SET Balance = Balance + @Amount, UpdatedAt = GETUTCDATE() WHERE Id = @Id AND UserId = @UserId",
+            new { Id = id, UserId = userId, Amount = amount });
     }
 }

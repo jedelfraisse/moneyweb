@@ -6,6 +6,38 @@ public enum DebtPaymentMethod
     Manual = 1
 }
 
+/// <summary>How a bill or debt can be paid — used to decide whether a paycheck pays a share of it or sets a share aside.</summary>
+public enum PaymentFlexibility
+{
+    /// <summary>One payment for the full amount on the due date (most utilities, subscriptions, insurance).</summary>
+    FullOnDueDate = 0,
+
+    /// <summary>Accepts partial payments before the due date (many mortgages, some rent and utilities).</summary>
+    PartsEarly = 1
+}
+
+/// <summary>The kinds of extra payment (on top of the regular one) a debt accepts. Fees and other extras are always allowed.</summary>
+[Flags]
+public enum ExtraPaymentKinds
+{
+    None = 0,
+    Principal = 1,
+    Escrow = 2
+}
+
+/// <summary>What an extra debt payment goes toward.</summary>
+public enum ExtraPaymentKind
+{
+    /// <summary>Principal only: lowers the balance (by the full amount when it clears) and shortens the payoff.</summary>
+    Principal = 1,
+
+    /// <summary>Escrow: covers a tax or insurance shortage. Doesn't lower the balance.</summary>
+    Escrow = 2,
+
+    /// <summary>A late fee or other charge. Doesn't lower the balance.</summary>
+    Other = 3
+}
+
 public enum PromoExpirationBehavior
 {
     /// <summary>Interest simply starts accruing at InterestRate from the expiration date forward. Most bank cards.</summary>
@@ -45,6 +77,20 @@ public class Debt
     public decimal InterestRate { get; set; }   // stored as fraction, e.g. 0.2199 = 21.99%
     public decimal MinimumPayment { get; set; }
     public bool IsFixedPayment { get; set; } = false; // when true, lender requires exact minimum — no extra payments allowed
+    public PaymentFlexibility PaymentFlexibility { get; set; } = PaymentFlexibility.FullOnDueDate;
+    public ExtraPaymentKinds AcceptedExtraPayments { get; set; } = ExtraPaymentKinds.Principal;
+
+    /// <summary>Extra principal is allowed: not a fixed payment, and the lender takes principal-only payments.
+    /// Payoff strategies only put extra money toward debts where this is true.</summary>
+    public bool AcceptsExtraPrincipal => !IsFixedPayment && AcceptedExtraPayments.HasFlag(ExtraPaymentKinds.Principal);
+
+    /// <summary>The extra-payment kinds the Pay dialog offers for this debt (fees and other extras are always offered).</summary>
+    public IEnumerable<ExtraPaymentKind> OfferedExtraPaymentKinds()
+    {
+        if (AcceptsExtraPrincipal) yield return ExtraPaymentKind.Principal;
+        if (AcceptedExtraPayments.HasFlag(ExtraPaymentKinds.Escrow)) yield return ExtraPaymentKind.Escrow;
+        yield return ExtraPaymentKind.Other;
+    }
     public int? PaymentDayOfMonth { get; set; }
     public DateOnly? LastPaymentDate { get; set; }
     public DebtPaymentMethod PaymentMethod { get; set; } = DebtPaymentMethod.Manual;
@@ -70,6 +116,31 @@ public class Debt
     public decimal? PromoOriginalBalance { get; set; }
 
     public PromoExpirationBehavior PromoExpirationBehavior { get; set; } = PromoExpirationBehavior.RevertToStandardRate;
+
+    /// <summary>
+    /// Credit cards / lines of credit: pay off the bills charged to it in full each month, so each charge shows in the
+    /// paying bank account's cash flow on the card's due date. Off = the charges are carried on the balance.
+    /// </summary>
+    public bool PayOffChargesMonthly { get; set; } = true;
+
+    /// <summary>Assumed days from statement closing to the payment due date (US cards must give at least 21).</summary>
+    public const int StatementToDueDays = 25;
+
+    /// <summary>
+    /// The card due date a charge made on <paramref name="chargeDate"/> is paid on: the statement closes about
+    /// <see cref="StatementToDueDays"/> days before each due date, so the charge lands on the first due date at least
+    /// that far after it. Example: due the 15th — a Nov 10 charge is due Dec 15, a Nov 22 charge Jan 15. Without a
+    /// payment day, assume about a month later.
+    /// </summary>
+    public DateOnly CardPaymentDateFor(DateOnly chargeDate)
+    {
+        var earliest = chargeDate.AddDays(StatementToDueDays);
+        if (PaymentDayOfMonth is not int day) return chargeDate.AddDays(30);
+        var candidate = new DateOnly(earliest.Year, earliest.Month, Math.Min(day, DateTime.DaysInMonth(earliest.Year, earliest.Month)));
+        if (candidate >= earliest) return candidate;
+        var next = earliest.AddMonths(1);
+        return new DateOnly(next.Year, next.Month, Math.Min(day, DateTime.DaysInMonth(next.Year, next.Month)));
+    }
 
     // Navigation — fees loaded separately by repository
     public List<DebtFee> Fees { get; set; } = [];
