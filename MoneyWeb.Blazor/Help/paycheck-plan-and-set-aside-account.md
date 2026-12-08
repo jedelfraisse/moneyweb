@@ -8,7 +8,7 @@ MoneyWeb's Paycheck Plan answers one question for every payday: **what does this
 of it is safe to spend?** The set-aside account is an optional way to keep money for big bills out of your spending
 money, so it can't be spent by accident.
 
-You'll find the plan on **[Income & Plan](/income)**, under your list of paychecks.
+You'll find it on **[Plan](/plan)** in the menu, with a summary on the dashboard. Your income sources are on **[Income](/income)**.
 
 ## How the plan works
 
@@ -46,7 +46,7 @@ the bills are due.
 
 1. **[Bank Accounts](/bank-accounts):** edit the account and tick **Set-aside account for big bills**. Only checking and savings accounts can be marked.
 2. **[Bills](/bills) and [Debts](/debts):** for each big bill or debt (mortgage, insurance, car payment), set **Payment Account** to that account. It's labelled "set-aside for big bills" in the list. Anything still paid from your main checking stays there.
-3. **[Income & Plan](/income):** each paycheck now shows **"Move to … on payday — one transfer of $X"**. Use "Show items" to see what it covers.
+3. **[Plan](/plan):** each paycheck now shows **"Move to … on payday — one transfer of $X"**. Use "Show items" to see what it covers.
 4. **At your bank:** set up repeating transfers on your paydays for those amounts. Many banks can pull from another bank on a schedule.
 
 ### Day to day

@@ -1,0 +1,121 @@
+---
+title: What's new
+summary: What MoneyWeb can do today, and a log of what's changed, newest first.
+order: 1
+---
+
+MoneyWeb is a household money planner. It's built to help you stop living paycheck to paycheck: see exactly what each
+paycheck has to cover, how much you can really spend, and how to get out of debt faster.
+
+> **Early development.** MoneyWeb is still being built. We try hard to keep your data, but a change may occasionally
+> need a full reset without notice. Please don't rely on it as your only record of important financial information.
+
+## What MoneyWeb does today
+
+**[Bank accounts](/bank-accounts) and cash flow.** Cash flow looks forward, not back: for each checking or savings
+account it shows what's coming in and going out from today on, and where your balance is headed day by day. Mark
+items cleared or skipped as they happen, and undo if you slip. Record an account's interest rate (APY) to see the
+interest it earns, and set a **Keep at least** amount to be warned before the balance would dip under it.
+
+**[Income](/income) and [Plan](/plan).** Add each income source and how often it pays. The **plan** splits your bills, debts and
+sinking funds between those income sources, so each check you get is dedicated to specific things, and every payday
+shows what it covers and what's left that's **safe to spend**. It can move money for big bills into a separate
+**set-aside account** (or keep it reserved in the same account), catch up when you're starting late, and warn you when
+a check can't cover what's due. See [Paycheck Plan and the set-aside account](/help/paycheck-plan-and-set-aside-account).
+
+**[Bills](/bills).** Recurring bills (monthly, quarterly, yearly and more) and one-off bills, paid from a bank account
+or charged to a credit card. Choose which income sources pay each one. Open bills stay in cash flow until they're paid.
+
+**[Debts](/debts).** Credit cards, loans and lines of credit, with balances, rates, promo rates, fees and escrow.
+Group debts to pay them off while keeping the overall monthly payment the same: when one is paid off, its payment
+shifts to the others. Pick the order (highest rate first, smallest balance first, or your own) and see the payoff
+date and total interest. You can also pay a debt every paycheck instead of monthly, and track a past-due amount until
+you're caught up.
+
+**[Sinking funds](/sinking-funds).** Save a little at a time for something that comes once a year or less, like car
+insurance or holidays, so it's never a surprise.
+
+**[Loans](/loans).** Money you've lent to someone, with repayments and interest.
+
+**Dashboard.** Safe to spend now, what the next check covers, where you stand this month, and a chart of your daily
+balance.
+
+**Also:** share accounts, income, bills, debts or loans with someone you trust, a family piggy bank for kids, sign-in
+with an emailed code or link (no password), and **Catch up** to clear out old entries and start fresh from this month.
+
+## Planned
+
+These are on the list. Plans can change, and there are no dates yet.
+
+- **Bank account history.** Keep cleared transactions as a record, and download them.
+- **Bring in your bank's transactions,** by importing a file from your bank and later by connecting the bank directly,
+  so entries that went through clear themselves.
+- **Find regular payments and recurring bills** in that history, so setting up bills takes a few clicks.
+- **Variable bills** like electric and water: estimates from past amounts and the season, and a heads-up when a bill
+  should have arrived.
+- **Reminders** by email or browser for payments you make yourself, with advice on when to pay.
+- **Savings goals,** a list you order for where extra money goes, and retirement accounts.
+- **Sinking funds** that show "due soon" or "short" near the due date, and roll over to the next period once paid.
+- **Shared bills with a roommate or partner,** where part of a bill comes from their transfer.
+- **Mortgage escrow** balance, deposits, and tax and insurance payments.
+- **"What if" planning** for debt payoff and cash flow.
+- **A demo** with example data, to try MoneyWeb without entering your own.
+- **Better on phones:** every page laid out for small screens.
+
+## Change log
+
+### December 2026
+
+- **Plan has its own page.** The plan moved from Income to **[Plan](/plan)** in the menu; Income is now just your
+  income sources. A short version stays on the dashboard.
+- **What's new** (this page), linked from the early-development bar at the top of every page.
+- **Past-due debts.** Enter the past-due amount from a statement. It's shown in red on Debts and the dashboard, and
+  for debts paid every paycheck you'll see about when you're caught up.
+- **Pay a debt every paycheck.** Pay a set amount on every paycheck of one income (for example $250 every two weeks)
+  instead of once a month, straight from the account that paycheck is deposited to. The form shows how much sooner
+  it's paid off and how much interest you save.
+- **Keep at least.** Set a minimum for a bank account. It's kept out of "safe to spend," and cash flow warns you before
+  the balance would drop under it.
+- **Interest on accounts.** Record an account's APY to see the interest it earns each month in cash flow.
+- **Reserve big bills in the same account.** No separate set-aside account? The plan can keep that money reserved in
+  your main account instead, so it isn't counted as spendable.
+- **Choose which paychecks pay a bill, debt or sinking fund.** Pick one or more incomes for each.
+- **Catching up and can't-cover warnings.** Starting late, the paychecks before a due date split what's left. If a
+  paycheck can't cover its share, it's flagged in red so you can make arrangements in time.
+- **Set-aside account for big bills.** Each payday moves its share for big bills into a separate account, one rounded
+  transfer per paycheck.
+- **Help section.** Articles like this one, and ❓ help markers across the site.
+- **Smoother updates.** Open pages get a heads-up before the site updates, then reload by themselves.
+
+### November 2026
+
+- **Paycheck Plan.** Bills and debts are split across your paychecks, with **safe to spend** checked against your cash
+  flow.
+- **Pay bills with a credit card.** Bills can be charged to a card; the charges are paid from the bank on the card's
+  due date.
+- **Pay on Debts** records the monthly payment or an extra one, and how each debt can be paid (in parts, extra
+  principal, escrow).
+- **Undo** for clearing and skipping in cash flow.
+- Bills recorded a few days early no longer leave that period owed; editing a bill's date moves its payment.
+
+### October 2026
+
+- **Catch up:** clear everything before a date and restart from this month, choosing what happens to each item.
+- **Where you stand this month** on the dashboard, plus a daily balance chart.
+- **Debt detail page**, and the debt form takes the statement total and works out principal and interest.
+- Open bills show in cash flow; a sinking fund's bill can be recorded when it arrives.
+- Debt fees can be monthly, quarterly or yearly, and linked to a sinking fund.
+
+### August 2026
+
+- **Sign in with an emailed code or link**, no password needed.
+- **Promo and intro rates** on credit cards, with payoff suggestions before the promo ends.
+- Credit limits and credit usage on cards.
+- Dashboard and account page combined.
+
+### Spring 2026
+
+- **Where it started:** an Excel workbook of future transactions, turned into a shared website to keep track of
+  money together.
+- The first version: bank accounts and cash flow, debts with payoff strategies, bills, income, sinking funds, loans,
+  family piggy banks and sharing.
