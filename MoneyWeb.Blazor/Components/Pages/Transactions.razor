@@ -11,6 +11,7 @@
 @inject IIncomeRepository IncomeRepo
 @inject IBillRepository BillRepo
 @inject IDebtProjectionService DebtProjectionSvc
+@inject IPaycheckPlanService PlanSvc
 @inject ICashFlowActionService ActionSvc
 @inject NavigationManager Nav
 @inject SqidsEncoder<int> Sqids
@@ -55,6 +56,11 @@ else
                     <span class="fw-bold fs-5">@_account.CurrentBalance.ToString("C")</span>
                     <button class="btn btn-sm btn-outline-secondary" title="Update current balance"
                             @onclick="BeginEditBalance">✏️</button>
+                }
+                @if (_account.AnnualPercentageYield is > 0 && _account.AccountType is AccountType.Checking or AccountType.Savings)
+                {
+                    <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle"
+                          title="Interest is shown at the end of each month as an estimate">@_account.AnnualPercentageYield.Value.ToString("0.00#")% APY</span>
                 }
             </div>
             <button class="btn btn-primary" @onclick="OpenAddModal">+ Add Transaction</button>
@@ -214,6 +220,11 @@ else
                         <th>Description</th>
                         <th class="text-end">Amount</th>
                         <th class="text-end">Running Balance</th>
+                        @if (_reserve is not null)
+                        {
+                            <th class="text-end text-info-emphasis">Reserved <PageInfoPopover Title="Reserved for big bills" Content="Money kept in this account for big bills paid from it. Each payday reserves its share; paying a bill releases what was reserved for it. Available is the balance minus what's reserved." HelpSlug="paycheck-plan-and-set-aside-account#reserving-in-the-same-account" /></th>
+                            <th class="text-end">Available</th>
+                        }
                         <th class="text-center">Status</th>
                         <th></th>
                     </tr>
@@ -222,7 +233,7 @@ else
                     @foreach (var month in _months)
                     {
                         <tr class="table-dark text-white">
-                            <td colspan="6" class="fw-bold">@month.Label</td>
+                            <td colspan="@Cols" class="fw-bold">@month.Label</td>
                         </tr>
                         @foreach (var row in month.Rows)
                         {
@@ -231,13 +242,39 @@ else
                             {
                                 todayMarkerInserted = true;
                                 <tr>
-                                    <td colspan="6" class="py-1">
+                                    <td colspan="@Cols" class="py-1">
                                         <div class="d-flex align-items-center gap-2">
                                             <span class="badge bg-primary">Today</span>
                                             <div class="border-top border-primary border-2 flex-grow-1"></div>
                                         </div>
                                     </td>
                                 </tr>
+                            }
+                            if (row.IsInterestEstimate)
+                            {
+                                <tr class="text-success">
+                                    <td class="text-nowrap">@t.TransactionDate.ToString("MMM d, yyyy")</td>
+                                    <td class="fst-italic">@t.Description</td>
+                                    <td class="text-end fw-semibold">@t.Amount.ToString("C") <span class="ms-1 text-muted small" title="Estimated from the account's APY and projected balance — actual may differ">≈</span></td>
+                                    <td class="text-end @(row.RunningBalance < 0 ? "text-danger fw-bold" : "text-body")">@row.RunningBalance.ToString("C")</td>
+                                    @ReserveCells(row)
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success-emphasis" title="Not a cash-flow entry: worked out from the APY each time this page loads">Estimate</span></td>
+                                    <td></td>
+                                </tr>
+                                continue;
+                            }
+                            if (row.IsReserveEntry)
+                            {
+                                <tr class="text-info-emphasis">
+                                    <td class="text-nowrap">@t.TransactionDate.ToString("MMM d, yyyy")</td>
+                                    <td class="fst-italic">@t.Description</td>
+                                    <td class="text-end small" title="Stays in the account; only marked as reserved">+@row.ReserveChange.ToString("C") reserved</td>
+                                    <td class="text-end text-body">@row.RunningBalance.ToString("C")</td>
+                                    @ReserveCells(row)
+                                    <td class="text-center"><span class="badge bg-info-subtle text-info-emphasis" title="Not a cash-flow entry: worked out from the paycheck plan each time this page loads">Reserve</span></td>
+                                    <td></td>
+                                </tr>
+                                continue;
                             }
                             var rowStyle = t.IsSubmitted ? "background-color:#dff0fa;" :
                                            (t.IsManualOverride && t.Category == TransactionCategory.Bill) ? "background-color:#ede9ff;" :
@@ -262,6 +299,7 @@ else
                                 <td class="text-end @(row.RunningBalance < 0 ? "text-danger fw-bold" : "")">
                                     @row.RunningBalance.ToString("C")
                                 </td>
+                                @ReserveCells(row)
                                 <td class="text-center">
                                     @if (t.TransactionDate < DateOnly.FromDateTime(DateTime.Today))
                                     {
@@ -349,13 +387,13 @@ else
                             <td class="text-end fw-semibold @(month.Subtotal >= 0 ? "text-success" : "text-danger")">
                                 @month.Subtotal.ToString("C")
                             </td>
-                            <td colspan="3"></td>
+                            <td colspan="@(Cols - 3)"></td>
                         </tr>
                     }
                     @if (!todayMarkerInserted)
                     {
                         <tr>
-                            <td colspan="6" class="py-1">
+                            <td colspan="@Cols" class="py-1">
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="badge bg-primary">Today</span>
                                     <div class="border-top border-primary border-2 flex-grow-1"></div>
@@ -370,7 +408,7 @@ else
                         <td colspan="2" class="text-end @(_finalBalance < 0 ? "text-danger" : "")">
                             @_finalBalance.ToString("C")
                         </td>
-                        <td colspan="2"></td>
+                        <td colspan="@(Cols - 4)"></td>
                     </tr>
                 </tfoot>
             </table>
@@ -539,7 +577,24 @@ else
             : @<a href="@href" class="link-body-emphasis">@t.Description</a>;
     }
 
-    private record TransactionRow(CashFlowTransaction Transaction, decimal RunningBalance);
+    /// <param name="IsInterestEstimate">Interest worked out from the account's APY: shown, not stored, no actions.</param>
+    /// <param name="IsReserveEntry">A payday's reserve for big bills (reserve-here accounts): doesn't change the balance.</param>
+    /// <param name="ReserveChange">What the row adds to (reserve) or takes from (a reserved bill paid) the reserve.</param>
+    /// <param name="Reserved">The reserve after this row; null when the account doesn't reserve.</param>
+    private record TransactionRow(CashFlowTransaction Transaction, decimal RunningBalance, bool IsInterestEstimate = false,
+        bool IsReserveEntry = false, decimal ReserveChange = 0, decimal? Reserved = null);
+
+    // Reserve-here accounts: what's reserved for big bills (null for other accounts).
+    private AccountReserve? _reserve;
+    private int Cols => _reserve is null ? 6 : 8;
+
+    private RenderFragment ReserveCells(TransactionRow row) => __builder =>
+    {
+        if (row.Reserved is not { } reserved) return;
+        var available = row.RunningBalance - reserved;
+        <td class="text-end text-info-emphasis">@reserved.ToString("C")</td>
+        <td class="text-end @(available < 0 ? "text-danger fw-bold" : "")">@available.ToString("C")</td>
+    };
     private record MonthGroup(string Label, List<TransactionRow> Rows, decimal Subtotal);
 
     protected override async Task OnInitializedAsync()
@@ -576,13 +631,35 @@ else
             .OrderBy(t => t.TransactionDate).ThenBy(t => t.Id)
             .ToList();
 
+        // Interest from the APY: credited at each month's end, after that day's entries (OrderBy is stable, so the
+        // entries keep their order above).
+        var interest = AccountInterest.MonthlyCredits(_account!, raw, today, to);
+        // Reserve-here accounts: each payday's reserve shows as its own row, after that day's money in; paying a
+        // reserved bill releases it. Rank: money in, reserves, money out, interest.
+        _reserve = _account!.ReserveBigBillsHere ? await PlanSvc.GetReserveAsync(_userId, _bankAccountId, today) : null;
+        var reserveRows = (_reserve?.Added ?? []).Select(e => (Tx: new CashFlowTransaction
+        {
+            BankAccountId = _bankAccountId, TransactionDate = e.Date, Description = e.Description, Amount = 0
+        }, Kind: 1, Change: e.Amount));
+        var combined = raw.Select(t => (Tx: t, Kind: t.Amount >= 0 ? 0 : 2, Change: _reserve?.Releases(t) == true ? t.Amount : 0m))
+            .Concat(reserveRows)
+            .Concat(interest.Select(t => (Tx: t, Kind: 3, Change: 0m)))
+            .OrderBy(x => x.Tx.TransactionDate).ThenBy(x => x.Kind)
+            .ToList();
+
         decimal running = _account!.CurrentBalance;
-        _months = raw
-            .GroupBy(t => new { t.TransactionDate.Year, t.TransactionDate.Month })
+        decimal reserved = _reserve?.Opening ?? 0;
+        _months = combined
+            .GroupBy(x => new { x.Tx.TransactionDate.Year, x.Tx.TransactionDate.Month })
             .Select(g =>
             {
-                var rows = g.Select(t => { running += t.Amount; return new TransactionRow(t, running); }).ToList();
-                var subtotal = g.Sum(t => t.Amount);
+                var rows = g.Select(x =>
+                {
+                    running += x.Tx.Amount;
+                    reserved = Math.Max(0, reserved + x.Change);
+                    return new TransactionRow(x.Tx, running, x.Kind == 3, x.Kind == 1, x.Change, _reserve is null ? null : reserved);
+                }).ToList();
+                var subtotal = g.Sum(x => x.Tx.Amount);
                 var label = new DateOnly(g.Key.Year, g.Key.Month, 1).ToString("MMMM yyyy");
                 return new MonthGroup(label, rows, subtotal);
             })
@@ -590,7 +667,7 @@ else
 
         _finalBalance = running;
         _beforeThisMonth = raw.Count(t => t.IsProjected && t.TransactionDate < _thisMonth) + _stale.Count;
-        _days = DailyBalances.Build(_account.CurrentBalance, raw, today, today.AddMonths(ChartMonths));
+        _days = DailyBalances.Build(_account.CurrentBalance, raw.Concat(interest), today, today.AddMonths(ChartMonths));
         _changingDateId = null;
         _submittingId = null;
         _loading = false;

@@ -71,7 +71,7 @@ public class BillRepository(string connectionString) : IBillRepository
     {
         using var conn = Connect();
         await conn.ExecuteAsync(
-            "DELETE FROM BillOccurrences WHERE BillId = @Id AND UserId = @UserId; DELETE FROM Bills WHERE Id = @Id AND UserId = @UserId",
+            $"DELETE FROM PaidFromIncomes WHERE ItemType = {(int)PlanItemType.Bill} AND ItemId = @Id AND UserId = @UserId; DELETE FROM BillOccurrences WHERE BillId = @Id AND UserId = @UserId; DELETE FROM Bills WHERE Id = @Id AND UserId = @UserId",
             new { Id = id, UserId = userId });
     }
 

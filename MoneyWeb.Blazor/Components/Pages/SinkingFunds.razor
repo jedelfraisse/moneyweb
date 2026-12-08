@@ -13,6 +13,8 @@
 @inject ISinkingFundProjectionService SinkingFundProjectionSvc
 @inject IBillRepository BillRepo
 @inject IBillPaymentService BillPaymentSvc
+@inject IIncomeRepository IncomeRepo
+@inject IPaycheckPlanService PlanSvc
 
 <PageTitle>Sinking Funds – MoneyWeb</PageTitle>
 
@@ -124,8 +126,19 @@ else
                             <div class="col">
                                 <div class="text-muted">Savings Account</div>
                                 <div class="fw-semibold text-truncate">@(fund.BankAccount?.Name ?? "—")</div>
+                                @if (fund.SaveInSetAsideAccount)
+                                {
+                                    <div class="small text-info-emphasis">moved there on payday</div>
+                                }
                             </div>
-                            @if (fund.FundingAccount is not null)
+                            @if (PayerNames(fund.Id) is { Length: > 0 } payers)
+                            {
+                                <div class="col">
+                                    <div class="text-muted">Paid From</div>
+                                    <div class="fw-semibold text-truncate">@payers</div>
+                                </div>
+                            }
+                            @if (fund.FundingAccount is not null && !fund.SaveInSetAsideAccount)
                             {
                                 <div class="col">
                                     <div class="text-muted">Transfer From</div>
@@ -261,6 +274,8 @@ else
                                        @oninput="e => _monthlyContribStr = e.Value?.ToString() ?? string.Empty" />
                             </div>
                         </div>
+                        @if (!_editing.SaveInSetAsideAccount)
+                        {
                         <div class="col">
                             <label class="form-label">Savings Account <span class="text-muted small">(bucket lives here)</span></label>
                             <select class="form-select" value="@_bankIdStr"
@@ -272,7 +287,38 @@ else
                                 }
                             </select>
                         </div>
+                        }
                     </div>
+                    @if (SetAsideAccounts.Count > 0)
+                    {
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="chkFundSetAside"
+                                   checked="@_editing.SaveInSetAsideAccount" @onchange="e => ToggleSetAside(e.Value is true)" />
+                            <label class="form-check-label" for="chkFundSetAside">Save it in the set-aside account</label>
+                            <PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Saving in the set-aside account"
+                                             Content="Each paycheck moves its share of this fund to the set-aside account on payday, together with the big bills, instead of a separate transfer on the 1st. The money waits there until the payment is due."
+                                             HelpSlug="paycheck-plan-and-set-aside-account#sinking-funds-and-choosing-paychecks" />
+                            @if (_editing.SaveInSetAsideAccount && SetAsideAccounts.Count > 1)
+                            {
+                                <select class="form-select form-select-sm mt-2" style="max-width:320px" value="@_bankIdStr"
+                                        @onchange="e => _bankIdStr = e.Value?.ToString() ?? string.Empty">
+                                    @foreach (var acct in SetAsideAccounts)
+                                    {
+                                        <option value="@acct.Id">@acct.Name</option>
+                                    }
+                                </select>
+                            }
+                            else if (_editing.SaveInSetAsideAccount)
+                            {
+                                <div class="form-text">Moved to @SetAsideAccounts[0].Name on payday, and paid from there when it's due.</div>
+                            }
+                        </div>
+                    }
+                    <div class="mb-3">
+                        <PaidFromPicker Incomes="_incomes" Selected="_paidFrom" IdPrefix="fundPaidFrom" />
+                    </div>
+                    @if (!_editing.SaveInSetAsideAccount)
+                    {
                     <div class="mb-3">
                         <label class="form-label">Transfer From <span class="text-muted small">(optional — source account for monthly contributions)</span></label>
                         <select class="form-select" value="@_fundingIdStr"
@@ -288,6 +334,7 @@ else
                             <div class="form-text text-warning">⚠️ Source and destination are the same account — contributions will show as a reservation, not a real transfer.</div>
                         }
                     </div>
+                    }
                     <div class="form-check mb-2">
                         <input class="form-check-input" type="checkbox" id="chkFundActive" @bind="_editing.IsActive" />
                         <label class="form-check-label" for="chkFundActive">Active</label>
@@ -464,6 +511,32 @@ else
     private int _horizonMonths = 12;
     private List<SinkingFund> _funds = [];
     private List<BankAccount> _bankAccounts = [];
+    private List<MoneyWeb.Data.Models.Income> _incomes = [];
+    private List<PaidFromIncome> _paidFromAll = [];
+    private HashSet<int> _paidFrom = [];   // incomes chosen for the fund being edited
+
+    private string PayerNames(int fundId)
+    {
+        var ids = _paidFromAll.Where(p => p.ItemType == PlanItemType.SinkingFund && p.ItemId == fundId).Select(p => p.IncomeId).ToHashSet();
+        return string.Join(", ", _incomes.Where(i => ids.Contains(i.Id)).Select(i => i.Name));
+    }
+
+    private List<BankAccount> SetAsideAccounts =>
+        _bankAccounts.Where(a => a.IsSetAsideAccount && a.AccountType is AccountType.Checking or AccountType.Savings).ToList();
+
+    private void ToggleSetAside(bool on)
+    {
+        _editing.SaveInSetAsideAccount = on;
+        // Saved in the set-aside account: that's where the money lives (the first one, unless another is chosen).
+        if (on && !SetAsideAccounts.Any(a => a.Id.ToString() == _bankIdStr))
+            _bankIdStr = SetAsideAccounts.FirstOrDefault()?.Id.ToString() ?? string.Empty;
+    }
+
+    /// <summary>A fund saved through the set-aside account changes the payday moves.</summary>
+    private async Task PushMovesIf(params SinkingFund?[] funds)
+    {
+        if (funds.Any(f => f?.SaveInSetAsideAccount == true)) await PlanSvc.PushSetAsideTransfersAsync(_userId);
+    }
 
     // Add/Edit modal
     private bool _showModal;
@@ -510,6 +583,8 @@ else
     private async Task LoadAsync()
     {
         _bankAccounts = (await AccountRepo.GetAllAsync(_userId)).ToList();
+        _incomes = (await IncomeRepo.GetAllAsync(_userId, activeOnly: true)).Where(i => i.IncludeInPlan).OrderBy(i => i.Name).ToList();
+        _paidFromAll = (await IncomeRepo.GetPaidFromAsync(_userId)).ToList();
         _funds = (await SinkingFundRepo.GetAllAsync(_userId, activeOnly: false)).ToList();
         _fundBills = (await BillRepo.GetOccurrencesForSinkingFundAsync(_userId)).ToList();
         _billsMissingCashFlow = [.. await BillRepo.GetOpenOccurrenceIdsMissingCashFlowAsync(_userId)];
@@ -572,6 +647,7 @@ else
         _bankIdStr = string.Empty;
         _fundingIdStr = string.Empty;
         _monthlyContribStr = string.Empty;
+        _paidFrom = [];
         _error = null;
         _showModal = true;
     }
@@ -585,8 +661,10 @@ else
             TargetAmount = fund.TargetAmount, Frequency = fund.Frequency,
             NextDueDate = fund.NextDueDate, MonthlyContribution = fund.MonthlyContribution,
             CurrentSaved = fund.CurrentSaved, BankAccountId = fund.BankAccountId,
-            FundingAccountId = fund.FundingAccountId, IsActive = fund.IsActive
+            FundingAccountId = fund.FundingAccountId, IsActive = fund.IsActive,
+            SaveInSetAsideAccount = fund.SaveInSetAsideAccount
         };
+        _paidFrom = [.. _paidFromAll.Where(p => p.ItemType == PlanItemType.SinkingFund && p.ItemId == fund.Id).Select(p => p.IncomeId)];
         _bankIdStr = fund.BankAccountId.HasValue ? fund.BankAccountId.Value.ToString() : string.Empty;
         _fundingIdStr = fund.FundingAccountId.HasValue ? fund.FundingAccountId.Value.ToString() : string.Empty;
         _monthlyContribStr = fund.MonthlyContribution.HasValue
@@ -608,14 +686,22 @@ else
         _editing.BankAccountId = int.TryParse(_bankIdStr, out var bid) ? bid : null;
         _editing.FundingAccountId = int.TryParse(_fundingIdStr, out var fid) ? fid : null;
         _editing.MonthlyContribution = decimal.TryParse(_monthlyContribStr, out var mc) && mc > 0 ? mc : null;
+        if (_editing.SaveInSetAsideAccount)
+        {
+            if (!SetAsideAccounts.Any(a => a.Id == _editing.BankAccountId)) { _error = "Choose the set-aside account to save it in."; return; }
+            _editing.FundingAccountId = null;   // the payday moves bring the money in
+        }
+        var before = _funds.FirstOrDefault(f => f.Id == _editing.Id);
 
         if (_editing.Id == 0)
-            await SinkingFundRepo.CreateAsync(_editing);
+            _editing.Id = await SinkingFundRepo.CreateAsync(_editing);
         else
             await SinkingFundRepo.UpdateAsync(_editing);
+        await IncomeRepo.SetPaidFromAsync(_userId, PlanItemType.SinkingFund, _editing.Id, _paidFrom);
 
         if (_editing.BankAccountId.HasValue || _editing.FundingAccountId.HasValue)
             await PushToFlow(_editing);
+        await PushMovesIf(_editing, before);
 
         _showModal = false;
         await LoadAsync();
@@ -653,6 +739,7 @@ else
             await CashFlowRepo.DeleteProjectedForSourceAsync(_markPaidTarget.Id, _userId, TransactionCategory.SinkingFundPayment);
             await CashFlowRepo.DeleteProjectedForSourceAsync(_markPaidTarget.Id, _userId, TransactionCategory.SinkingFundContribution);
         }
+        await PushMovesIf(_markPaidTarget);
         _markPaidTarget = null;
         await LoadAsync();
     }
@@ -661,6 +748,7 @@ else
     {
         fund.IsActive = !fund.IsActive;
         await SinkingFundRepo.UpdateAsync(fund);
+        await PushMovesIf(fund);
         await LoadAsync();
     }
 
@@ -673,6 +761,7 @@ else
             await CashFlowRepo.DeleteProjectedForSourceAsync(_deleteTarget.Id, _userId, TransactionCategory.SinkingFundContribution);
         }
         await SinkingFundRepo.DeleteAsync(_deleteTarget.Id, _userId);
+        await PushMovesIf(_deleteTarget);
         _deleteTarget = null;
         await LoadAsync();
     }

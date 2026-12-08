@@ -46,7 +46,9 @@ public class SinkingFundProjectionService(ICashFlowRepository cfRepo, IBillRepos
         // Monthly contribution transfers within horizon
         var contribDate = today.AddMonths(1);
         contribDate = new DateOnly(contribDate.Year, contribDate.Month, 1); // first of month
-        while (contribDate <= cutoff && contribDate < fund.NextDueDate)
+        // Saved in a set-aside account: the paycheck plan's payday moves put the money there, so no contributions here.
+        var savedByPaydayMoves = fund.SaveInSetAsideAccount && fund.BankAccountId.HasValue;
+        while (!savedByPaydayMoves && contribDate <= cutoff && contribDate < fund.NextDueDate)
         {
             if (isRealTransfer)
             {

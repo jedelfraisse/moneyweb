@@ -1,0 +1,50 @@
+@* Which incomes pay a bill, debt or sinking fund in the paycheck plan. None ticked: every paycheck, shared by size. *@
+
+<label class="form-label mb-1">Paid from</label>
+<PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Which paychecks pay this?"
+                 Content="Normally every paycheck pays a share, by size. Tick one or more incomes to have only their paychecks cover this, shared between them by size: for example, a bill one of you always pays."
+                 HelpSlug="paycheck-plan-and-set-aside-account#sinking-funds-and-choosing-paychecks" />
+@if (Incomes.Count == 0)
+{
+    <div class="form-text">Every paycheck. Add income on the Income &amp; Plan page to choose.</div>
+}
+else
+{
+    <div>
+        @foreach (var income in Incomes)
+        {
+            var id = income.Id;
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="checkbox" id="@($"{IdPrefix}-{id}")"
+                       checked="@Selected.Contains(id)" @onchange="e => Toggle(id, e.Value is true)" />
+                <label class="form-check-label" for="@($"{IdPrefix}-{id}")">@income.Name</label>
+            </div>
+        }
+    </div>
+    <div class="form-text">
+        @if (Selected.Count == 0 || !Incomes.Any(i => Selected.Contains(i.Id)))
+        {
+            <span>None ticked: every paycheck pays a share, by size.</span>
+        }
+        else
+        {
+            <span>Only @string.Join(" and ", Incomes.Where(i => Selected.Contains(i.Id)).Select(i => i.Name)) paychecks pay it, shared by size.</span>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Incomes to choose from (active, in the plan).</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Income> Incomes { get; set; } = [];
+
+    /// <summary>The chosen income ids; changed in place.</summary>
+    [Parameter, EditorRequired] public HashSet<int> Selected { get; set; } = [];
+
+    /// <summary>Keeps checkbox ids unique when more than one picker is on a page.</summary>
+    [Parameter] public string IdPrefix { get; set; } = "paidFrom";
+
+    private void Toggle(int id, bool on)
+    {
+        if (on) Selected.Add(id); else Selected.Remove(id);
+    }
+}

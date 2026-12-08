@@ -66,7 +66,7 @@ public class IncomeRepository(string connectionString) : IIncomeRepository
     public async Task DeleteAsync(int id, int userId)
     {
         using var conn = Connect();
-        await conn.ExecuteAsync("DELETE FROM Income WHERE Id = @Id AND UserId = @UserId",
+        await conn.ExecuteAsync("DELETE FROM PaidFromIncomes WHERE IncomeId = @Id AND UserId = @UserId; DELETE FROM Income WHERE Id = @Id AND UserId = @UserId",
             new { Id = id, UserId = userId });
     }
 
@@ -129,5 +129,41 @@ public class IncomeRepository(string connectionString) : IIncomeRepository
             UPDATE Income SET NextPaymentDate = @Previous, UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId AND NextPaymentDate = @Expected
             """, new { Id = id, UserId = userId, Expected = expectedCurrent, Previous = previous });
+    }
+
+    public async Task<IEnumerable<PaidFromIncome>> GetPaidFromAsync(int userId)
+    {
+        using var conn = Connect();
+        return await conn.QueryAsync<PaidFromIncome>("SELECT * FROM PaidFromIncomes WHERE UserId = @UserId", new { UserId = userId });
+    }
+
+    public async Task<IReadOnlyList<int>> GetPaidFromAsync(int userId, PlanItemType itemType, int itemId)
+    {
+        using var conn = Connect();
+        return (await conn.QueryAsync<int>(
+            "SELECT IncomeId FROM PaidFromIncomes WHERE UserId = @UserId AND ItemType = @ItemType AND ItemId = @ItemId",
+            new { UserId = userId, ItemType = (int)itemType, ItemId = itemId })).ToList();
+    }
+
+    public async Task SetPaidFromAsync(int userId, PlanItemType itemType, int itemId, IEnumerable<int> incomeIds)
+    {
+        var ids = incomeIds.Distinct().ToList();
+        using var conn = Connect();
+        await conn.OpenAsync();
+        using var tx = conn.BeginTransaction();
+        var item = new { UserId = userId, ItemType = (int)itemType, ItemId = itemId, Ids = ids };
+        await conn.ExecuteAsync(ids.Count == 0
+            ? "DELETE FROM PaidFromIncomes WHERE UserId = @UserId AND ItemType = @ItemType AND ItemId = @ItemId"
+            : "DELETE FROM PaidFromIncomes WHERE UserId = @UserId AND ItemType = @ItemType AND ItemId = @ItemId AND IncomeId NOT IN @Ids",
+            item, tx);
+        if (ids.Count > 0)
+            // Only the user's own incomes; ones already chosen keep their row (and percent).
+            await conn.ExecuteAsync("""
+                INSERT INTO PaidFromIncomes (UserId, ItemType, ItemId, IncomeId)
+                SELECT @UserId, @ItemType, @ItemId, i.Id FROM Income i
+                WHERE i.UserId = @UserId AND i.Id IN @Ids
+                  AND NOT EXISTS (SELECT 1 FROM PaidFromIncomes p WHERE p.ItemType = @ItemType AND p.ItemId = @ItemId AND p.IncomeId = i.Id)
+                """, item, tx);
+        tx.Commit();
     }
 }

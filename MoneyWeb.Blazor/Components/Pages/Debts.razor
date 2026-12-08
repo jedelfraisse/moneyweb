@@ -21,6 +21,7 @@
 @inject ISinkingFundProjectionService SinkingFundProjectionSvc
 @inject ISinkingFundRepository SinkingFundRepo
 @inject IPaycheckPlanService PlanSvc
+@inject IIncomeRepository IncomeRepo
 @inject SqidsEncoder<int> Sqids
 
 <PageTitle>Debts – MoneyWeb</PageTitle>
@@ -845,6 +846,9 @@ else
                         <div class="form-text">Check with the lender: some hold partial payments until the full amount arrives.</div>
                     </div>
                     <div class="mb-3">
+                        <PaidFromPicker Incomes="_incomes" Selected="_paidFrom" IdPrefix="debtPaidFrom" />
+                    </div>
+                    <div class="mb-3">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="chkFixedPayment"
                                    @bind="_editingDebt.IsFixedPayment" />
@@ -1338,6 +1342,9 @@ else
     private List<Debt> _ungrouped = [];
     private List<Debt> _sharedDebts = [];
     private List<BankAccount> _bankAccounts = [];
+    private List<MoneyWeb.Data.Models.Income> _incomes = [];
+    private List<PaidFromIncome> _paidFromAll = [];
+    private HashSet<int> _paidFrom = [];   // incomes chosen for the debt being edited
     private Dictionary<int, DebtPayoffResult> _payoffResults = [];
     private List<CashFlowTransaction> _pendingDebtPayments = [];
 
@@ -1467,6 +1474,8 @@ else
     private async Task LoadAsync()
     {
         _bankAccounts = (await AccountRepo.GetAllAsync(_userId)).ToList();
+        _incomes = (await IncomeRepo.GetAllAsync(_userId, activeOnly: true)).Where(i => i.IncludeInPlan).OrderBy(i => i.Name).ToList();
+        _paidFromAll = (await IncomeRepo.GetPaidFromAsync(_userId)).ToList();
 
         _groups = (await GroupRepo.GetAllWithDebtsAsync(_userId)).ToList();
 
@@ -1617,6 +1626,7 @@ else
     private void OpenAddDebt(int? groupId)
     {
         _editingDebt = new Debt { UserId = _userId, IsActive = true };
+        _paidFrom = [];
         _groupIdStr = groupId.HasValue ? groupId.Value.ToString() : string.Empty;
         _debtBankIdStr = string.Empty;
         _debtNextDueDate = DateOnly.FromDateTime(DateTime.Today);
@@ -1657,6 +1667,7 @@ else
             PayOffChargesMonthly = d.PayOffChargesMonthly
         };
         _groupIdStr = d.GroupId.HasValue ? d.GroupId.Value.ToString() : string.Empty;
+        _paidFrom = [.. _paidFromAll.Where(p => p.ItemType == PlanItemType.Debt && p.ItemId == d.Id).Select(p => p.IncomeId)];
         _debtBankIdStr = d.BankAccountId.HasValue ? d.BankAccountId.Value.ToString() : string.Empty;
         _debtNextDueDate = _editingDebt.NextPaymentDate ?? DateOnly.FromDateTime(DateTime.Today);
         _hasPromoRate = d.PromoInterestRate.HasValue;
@@ -1737,6 +1748,8 @@ else
             await DebtRepo.UpdateAsync(_editingDebt);
             savedId = _editingDebt.Id;
         }
+
+        await IncomeRepo.SetPaidFromAsync(_userId, PlanItemType.Debt, savedId, _paidFrom);
 
         foreach (var feeId in _deletedFeeIds)
             await DebtRepo.DeleteFeeAsync(feeId, _userId);

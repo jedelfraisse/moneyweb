@@ -55,11 +55,56 @@ the bills are due.
 - When a transfer happens, **clear** it on either account. Both sides clear together, and **Undo** puts both back.
 - The dashboard's next-paycheck card reminds you how much to move.
 
+### Reserving in the same account
+
+No second account? On **[Bank Accounts](/bank-accounts)**, edit your checking account and tick **Reserve big bills
+here** instead. Nothing is transferred. The money stays in the account, but part of it is shown as **reserved**:
+
+- **On payday,** each paycheck reserves its share of the big bills paid from that account (rounded up to whole dollars).
+  A paycheck that lands in a different account moves its share over, as with a set-aside account.
+- **When a bill is paid,** what was reserved for it is released.
+- **Reserved today** is what the balance has to hold for big bills coming up before the paydays' shares can cover them.
+- **Cash flow** for the account gets **Reserved** and **Available** columns, plus a row for each payday's reserve.
+  Bank Accounts shows "$X reserved · $Y available" under the balance.
+- **Safe to spend** counts only what's available.
+
+Catch-up and the red "can't cover it" warnings work the same way as for a set-aside account. If you open a set-aside
+account later, untick this, tick **Set-aside account for big bills** on the new account, and point your big bills at it.
+
 ### The first month or two
 
-Set-asides take a few paychecks to build up. Until then, the set-aside account may not have enough for a bill that's
-due soon. The box at the top of the plan warns you, for example "It comes up $X short on Jan 1", and says how much
-extra to move now. After a couple of months the payday transfers keep it ahead on their own.
+Each paycheck's share takes a few paydays to build up, so at first the set-aside account may not have enough for a bill
+that's due soon. The payday moves **catch up** on their own: the paychecks before that bill move extra, split evenly,
+so the money is there on the due date. If only one paycheck comes before it, that paycheck moves everything the bill
+still needs. The plan shows it on the paycheck as **"$X share + $Y catch-up"**. Once the account is ahead, the moves
+drop back to each paycheck's share.
+
+A move never takes more than the whole paycheck. If a bill is due before any paycheck can cover it, the box at the top
+of the plan warns you, for example "It comes up $X short on Jan 1", and says how much extra to move now.
+
+### When a paycheck can't cover it
+
+If a move is skipped or a bill goes up, the paychecks left before the due date split what's missing, whether that's one
+paycheck or two. (A move that didn't happen has to be **skipped**; left pending, it still counts as coming.)
+
+If even the whole paycheck isn't enough, its card is flagged in red, for example "This paycheck can't cover it: Ally
+will still be $500 short on Dec 15". It moves all it can. Make arrangements for the rest: move money from savings, ask
+the company to move the due date or split the payment, or arrange to pay part late.
+
+### Starting with the next paycheck
+
+Often a paycheck you already have is holding the money for the next big bills. **Clear that paycheck** in cash flow
+(or use **[Catch up](/catch-up)**): the moves start from each income's next payday, and catch-up makes the next
+paychecks cover what's due. If an old move is still showing, **Skip** it; both sides go, and it isn't added back.
+
+### Sinking funds and choosing paychecks
+
+- **Sinking funds in the set-aside account:** on **[Sinking Funds](/sinking-funds)**, edit a fund and tick **Save it in
+  the set-aside account**. Each paycheck's share of the fund is added to its payday move, and the fund is paid from the
+  set-aside account when it's due. There's no separate transfer on the 1st anymore.
+- **Which paychecks pay it:** under **Paid from** on a bill, debt or sinking fund, tick one or more incomes, for example
+  for a bill one of you always pays. Only those incomes' paychecks carry it, shared between them by size; the others
+  don't. Leave them all unticked to share it across every paycheck, as usual.
 
 ### Set-aside vs. savings
 
