@@ -61,7 +61,7 @@ else
                 @if (p.SafeToSpendNow is { } safe)
                 {
                     <div class="fs-4 fw-bold @(safe < 0 ? "text-danger" : "")">@safe.ToString("C")</div>
-                    <div class="small text-muted">Without going below $0 through @p.SafeToSpendThrough!.Value.ToString("MMM d"), with everything in cash flow paid</div>
+                    <div class="small text-muted">Without going below @(p.MinimumsKept > 0 ? $"your account minimums ({p.MinimumsKept:C} kept)" : "$0") through @p.SafeToSpendThrough!.Value.ToString("MMM d"), with everything in cash flow paid</div>
                 }
                 else
                 {

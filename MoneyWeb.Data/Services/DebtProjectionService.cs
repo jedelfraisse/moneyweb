@@ -14,17 +14,20 @@ public class DebtProjectionService : IDebtProjectionService
     private readonly IDebtGroupRepository _groupRepo;
     private readonly ICashFlowRepository _cfRepo;
     private readonly DebtPayoffService _payoffSvc;
+    private readonly IIncomeRepository _incomeRepo;
 
     public DebtProjectionService(
         IDebtRepository debtRepo,
         IDebtGroupRepository groupRepo,
         ICashFlowRepository cfRepo,
-        DebtPayoffService payoffSvc)
+        DebtPayoffService payoffSvc,
+        IIncomeRepository incomeRepo)
     {
         _debtRepo = debtRepo;
         _groupRepo = groupRepo;
         _cfRepo = cfRepo;
         _payoffSvc = payoffSvc;
+        _incomeRepo = incomeRepo;
     }
 
     public async Task PushDebtAsync(int debtId, int userId)
@@ -117,6 +120,31 @@ public class DebtProjectionService : IDebtProjectionService
     {
         // Clear first: a debt that just left a group may have no bank account now, and its old rows must still go.
         await DeleteUpcomingGeneratedAsync(debt.Id, userId, includeManualOverrides: false);
+
+        // Paid per paycheck: a payment on each of the income's paydays, from the account the paycheck lands in.
+        if (debt.PaysPerPaycheck
+            && (await _incomeRepo.GetByIdAsync(debt.PerPaycheckIncomeId!.Value, userId)) is { IsActive: true } income
+            && (income.BankAccountId ?? debt.BankAccountId) is { } payFrom)
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var rows = PerPaycheckSchedule(debt, income, today, today.AddMonths(HorizonMonths))
+                .Select(p => new CashFlowTransaction
+                {
+                    UserId = userId,
+                    BankAccountId = payFrom,
+                    TransactionDate = p.Date,
+                    Description = $"Debt Payment: {debt.Name} ({income.Name} paycheck)",
+                    Amount = -p.Amount,
+                    Category = TransactionCategory.DebtPayment,
+                    ReferenceId = debt.Id,
+                    IsProjected = true,
+                    IsAutoDraft = debt.PaymentMethod == DebtPaymentMethod.AutoDraft,
+                    GeneratedByStrategy = PayoffStrategy.MinimumOnly
+                });
+            await _cfRepo.BulkInsertProjectedAsync(await SkipPeriodsUserHandledAsync(rows, userId, sameDayOnly: true));
+            return;
+        }
+
         if (!debt.BankAccountId.HasValue) return;
 
         var result = _payoffSvc.Calculate([debt], debt.MinimumPayment);
@@ -165,8 +193,12 @@ public class DebtProjectionService : IDebtProjectionService
     /// a scheduled payment. Drop the generated payment nearest each such row (within half a month) so the period
     /// isn't paid twice in cash flow. Extra payments are the exception: they're on top of that period's payment.
     /// </summary>
-    private async Task<List<CashFlowTransaction>> SkipPeriodsUserHandledAsync(IEnumerable<CashFlowTransaction> generated, int userId)
+    /// <param name="sameDayOnly">Payments are closer together than a month (per paycheck): a kept row only stands for a
+    /// generated one within a few days.</param>
+    private async Task<List<CashFlowTransaction>> SkipPeriodsUserHandledAsync(IEnumerable<CashFlowTransaction> generated, int userId,
+        bool sameDayOnly = false)
     {
+        var window = sameDayOnly ? 3 : HalfMonthDays;
         var result = generated.ToList();
         foreach (var debtId in result.Select(t => t.ReferenceId!.Value).Distinct().ToList())
         {
@@ -175,11 +207,93 @@ public class DebtProjectionService : IDebtProjectionService
             foreach (var k in kept)
             {
                 var nearest = result
-                    .Where(t => t.ReferenceId == debtId && Math.Abs(t.TransactionDate.DayNumber - k.TransactionDate.DayNumber) <= HalfMonthDays)
+                    .Where(t => t.ReferenceId == debtId && Math.Abs(t.TransactionDate.DayNumber - k.TransactionDate.DayNumber) <= window)
                     .OrderBy(t => Math.Abs(t.TransactionDate.DayNumber - k.TransactionDate.DayNumber))
                     .FirstOrDefault();
                 if (nearest is not null) result.Remove(nearest);
             }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// When a past-due debt paid per paycheck is current again. Lenders put payments toward the oldest amount due, so
+    /// it's caught up on the first payday when everything paid so far covers the past due plus each regular payment
+    /// due by then (one a month on the due day). Null: not past due, no due day, or not within 5 years.
+    /// </summary>
+    public static DateOnly? CaughtUpBy(Debt debt, Income income, DateOnly today)
+    {
+        if (debt.PastDueAmount is not > 0 || debt.PaymentDayOfMonth is not int dueDay) return null;
+        var schedule = PerPaycheckSchedule(debt, income, today, today.AddYears(5));
+        // The next due day after today (or after a payment already made for it), like Debt.NextPaymentDate.
+        var from = debt.LastPaymentDate is { } paidOn && paidOn >= today ? paidOn.AddDays(1) : today;
+        var firstDue = new DateOnly(from.Year, from.Month, Math.Min(dueDay, DateTime.DaysInMonth(from.Year, from.Month)));
+        if (firstDue < from) firstDue = NextMonthDay(firstDue, dueDay);
+        decimal paid = 0;
+        foreach (var (date, amount) in schedule)
+        {
+            paid += amount;
+            var duesByThen = 0;
+            for (var due = firstDue; due <= date; due = NextMonthDay(due, dueDay)) duesByThen++;
+            if (paid >= debt.PastDueAmount.Value + debt.MinimumPayment * duesByThen) return date;
+        }
+        return null;
+    }
+
+    private static DateOnly NextMonthDay(DateOnly from, int day)
+    {
+        var next = from.AddMonths(1);
+        return new DateOnly(next.Year, next.Month, Math.Min(day, DateTime.DaysInMonth(next.Year, next.Month)));
+    }
+
+    /// <summary>
+    /// Rough payoff of a debt two ways, for comparing on the form: paying per paycheck (as scheduled) and paying the
+    /// monthly payment (interest added monthly). Null date: not paid off within 50 years (the payment doesn't cover
+    /// the interest).
+    /// </summary>
+    public static (DateOnly? PerPaycheckDone, decimal PerPaycheckTotal, DateOnly? MonthlyDone, decimal MonthlyTotal) ComparePayoff(
+        Debt debt, Income income, DateOnly today)
+    {
+        var horizon = today.AddYears(50);
+        var schedule = PerPaycheckSchedule(debt, income, today, horizon);
+        var perPaycheckDone = schedule.Count > 0 && schedule[^1].Amount < debt.PerPaycheckAmount ? schedule[^1].Date : (DateOnly?)null;
+
+        decimal balance = debt.Balance, total = 0;
+        DateOnly? monthlyDone = null;
+        for (var month = 1; month <= 600 && debt.MinimumPayment > 0; month++)
+        {
+            balance += Math.Round(balance * debt.InterestRate / 12, 2);
+            var pay = Math.Min(debt.MinimumPayment, balance);
+            total += pay;
+            balance -= pay;
+            if (balance <= 0) { monthlyDone = today.AddMonths(month); break; }
+        }
+        return (perPaycheckDone, schedule.Sum(p => p.Amount), monthlyDone, total);
+    }
+
+    /// <summary>
+    /// The payments for a debt paid per paycheck: the fixed amount on each of the income's paydays (extra paychecks
+    /// too) from its next one through <paramref name="to"/>. Interest builds day by day on what's left (simple daily
+    /// interest at the debt's rate), and the last payment is just what's left when it pays off.
+    /// </summary>
+    public static List<(DateOnly Date, decimal Amount)> PerPaycheckSchedule(Debt debt, Income income, DateOnly today, DateOnly to)
+    {
+        var result = new List<(DateOnly, decimal)>();
+        if (debt.PerPaycheckAmount is not > 0 || debt.Balance <= 0) return result;
+        var amount = debt.PerPaycheckAmount.Value;
+        var balance = debt.Balance;
+        var dailyRate = debt.InterestRate / 365m;
+        var last = today;
+        var probe = new Income { NextPaymentDate = income.NextPaymentDate, Frequency = income.Frequency };
+        for (var guard = 0; probe.NextPaymentDate <= to && guard < 3000 && balance > 0; guard++)
+        {
+            var date = probe.NextPaymentDate;
+            if (date > last) balance += Math.Round(balance * dailyRate * (date.DayNumber - last.DayNumber), 2);
+            last = date > last ? date : last;
+            var pay = Math.Min(amount, balance);
+            result.Add((date, pay));
+            balance -= pay;
+            probe.NextPaymentDate = probe.AdvancePaymentDate();
         }
         return result;
     }

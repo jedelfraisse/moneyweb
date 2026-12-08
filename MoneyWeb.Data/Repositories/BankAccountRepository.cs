@@ -29,9 +29,9 @@ public class BankAccountRepository(string connectionString) : IBankAccountReposi
     {
         using var conn = Connect();
         return await conn.ExecuteScalarAsync<int>("""
-            INSERT INTO BankAccounts (UserId, Name, AccountType, CurrentBalance, Notes, IsSetAsideAccount, ReserveBigBillsHere, AnnualPercentageYield, CreatedAt, UpdatedAt)
+            INSERT INTO BankAccounts (UserId, Name, AccountType, CurrentBalance, Notes, IsSetAsideAccount, ReserveBigBillsHere, AnnualPercentageYield, MinimumBalance, BelowMinimumFee, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
-            VALUES (@UserId, @Name, @AccountType, @CurrentBalance, @Notes, @IsSetAsideAccount, @ReserveBigBillsHere, @AnnualPercentageYield, GETUTCDATE(), GETUTCDATE())
+            VALUES (@UserId, @Name, @AccountType, @CurrentBalance, @Notes, @IsSetAsideAccount, @ReserveBigBillsHere, @AnnualPercentageYield, @MinimumBalance, @BelowMinimumFee, GETUTCDATE(), GETUTCDATE())
             """, account);
     }
 
@@ -42,7 +42,7 @@ public class BankAccountRepository(string connectionString) : IBankAccountReposi
             UPDATE BankAccounts SET
                 Name = @Name, AccountType = @AccountType,
                 CurrentBalance = @CurrentBalance, Notes = @Notes, IsSetAsideAccount = @IsSetAsideAccount, ReserveBigBillsHere = @ReserveBigBillsHere,
-                AnnualPercentageYield = @AnnualPercentageYield,
+                AnnualPercentageYield = @AnnualPercentageYield, MinimumBalance = @MinimumBalance, BelowMinimumFee = @BelowMinimumFee,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """, account);
