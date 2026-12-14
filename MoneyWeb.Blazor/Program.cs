@@ -10,8 +10,6 @@ using Sqids;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddServiceDefaults();
-
 // Self-hosted passwordless authentication (magic link + one-time code) with a
 // persistent 30-day sliding-expiration cookie — replaces Entra External ID (CIAM).
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -95,8 +93,6 @@ builder.Services.AddDataProtection()
 
 var app = builder.Build();
 
-app.MapDefaultEndpoints();
-
 // Apply any pending FluentMigrator migrations at startup
 app.Services.ApplyMigrations();
 
@@ -128,11 +124,9 @@ app.MapStaticAssets();
 app.MapAuthEndpoints();
 app.MapDemoEndpoints();
 
-// The Aspire defaults map /health only in Development. The deploy needs it in production too: it polls /health after
-// the upload (which is also what starts the app under IIS and runs migrations), and so do the offline and reconnect
-// pages. It only says "OK" — no details.
-if (!app.Environment.IsDevelopment())
-    app.MapGet("/health", () => Results.Text("OK")).AllowAnonymous();
+// The deploy polls /health after the upload (which is also what starts the app under IIS and runs migrations), and so
+// do the offline and reconnect pages. It only says "OK" — no details.
+app.MapGet("/health", () => Results.Text("OK")).AllowAnonymous();
 
 // The deploy announces an update: every open page shows the countdown banner, and the reply is how many people have
 // the site open, so the deploy only waits out the warning when someone is here. The caller proves it has the FTP

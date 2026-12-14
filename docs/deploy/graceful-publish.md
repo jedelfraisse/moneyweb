@@ -34,7 +34,7 @@ without a warning. It never fails the deploy.
 | Who may announce | `UpdateNoticeGate` in `UpdateNotice.cs` | The deploy uploads a random one-time token over FTPS to the content root (`update-notice.token`, which ASP.NET Core never serves) and sends the same token in an `X-Update-Token` header. The token must be under 15 minutes old and is deleted once used. Anything else gets a bare 404, so nobody without the FTP login can put banners on people's screens. Nothing to configure. |
 | Offline page | `MoneyWeb.Blazor/_app_offline.htm`, uploaded as `app_offline.htm` | Inline CSS and JS only, because nothing else from the site can load. Checks every 5 seconds and reloads when the site answers anything but 503. After a minute it shows "Still updating (N min)". |
 | Reconnect box | `Components/Layout/ReconnectModal.razor` + `.razor.js` | When the connection drops it says "MoneyWeb is being updated" if the banner was showing or `/health` answers 503. A rejected circuit (the server restarted) reloads at once. Once Blazor gives up retrying, it polls `/health` every 4 seconds and reloads when the site is back. Reloads keep the URL. |
-| `/health` | `Program.cs` (production) and ServiceDefaults (development) | Answers "OK". The Aspire defaults only map it in Development, so production maps its own. |
+| `/health` | `Program.cs` | Answers "OK". |
 
 ## Gotchas we hit (here and in the other project)
 

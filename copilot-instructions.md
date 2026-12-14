@@ -20,7 +20,6 @@ The goal is to create a user-friendly platform that empowers individuals to make
         - Hotfixes for production should be made on `release` and then merged back into `main` if needed.
 
 ## Technical Stack
-    - **Development**: .NET Aspire
     - **Language**, C#, ASP.NET Core
     - **Database**: SQL Server
     - **ORM**: Dapper
