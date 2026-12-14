@@ -82,6 +82,9 @@ the bills are due.
 
 - Your main account's cash flow shows **"Set aside for big bills"** on each payday, and the set-aside account shows the matching deposit and the bills paid from it.
 - When a transfer happens, **clear** it on either account. Both sides clear together, and **Undo** puts both back.
+- Each payday's transfer shows right under its check (↳). Sending it a few days later? Use 📅 or **Sent** to change the
+  day, anywhere before the next check comes in; both sides move together and it still counts as that check's. The
+  amount is the bills' share, so it changes when the bills do.
 - The dashboard's next-check card reminds you how much to move.
 
 ### Reserving in the same account

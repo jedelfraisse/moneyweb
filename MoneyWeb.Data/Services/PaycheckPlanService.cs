@@ -650,6 +650,31 @@ public class PaycheckPlanService(
         today.AddMonths(Math.Clamp((await userRepo.GetByIdAsync(userId))?.CashFlowHorizonMonths ?? 12, 1, 60));
 
     public static string MoveOutDescription(string incomeName, string toAccount) => $"{TransferOutPrefix}{incomeName} to {toAccount}";
+
+    /// <summary>
+    /// The days a set-aside transfer can be dated: from its payday through the day before the income's next payday, so
+    /// it still stands for that payday's move. For a payday before the income's next one (that check is already
+    /// cleared), any day before the next payday. <paramref name="transferDate"/> is the transfer's current date.
+    /// </summary>
+    public static (DateOnly From, DateOnly Through) TransferDays(Income income, DateOnly transferDate)
+    {
+        if (transferDate < income.NextPaymentDate) return (DateOnly.MinValue, income.NextPaymentDate.AddDays(-1));
+        var probe = new Income { NextPaymentDate = income.NextPaymentDate, Frequency = income.Frequency };
+        for (var guard = 0; guard < 2000; guard++)
+        {
+            var payday = probe.NextPaymentDate;
+            var next = probe.AdvancePaymentDate();
+            if (next > transferDate) return (payday, next.AddDays(-1));
+            probe.NextPaymentDate = next;
+        }
+        return (transferDate, transferDate);
+    }
+
+    /// <summary>The other side of a set-aside transfer (out of one account, into the other): same income, same date,
+    /// opposite amount. The two sides are always changed together, so they stay matched.</summary>
+    public static CashFlowTransaction? TransferPair(IEnumerable<CashFlowTransaction> incomeTransfers, CashFlowTransaction t) =>
+        incomeTransfers.FirstOrDefault(p => p.Id != t.Id && p.Category == TransactionCategory.SetAsideTransfer
+                                            && p.TransactionDate == t.TransactionDate && p.Amount == -t.Amount);
     public static string MoveInDescription(string incomeName) => $"{TransferOutPrefix}from {incomeName}";
 
     /// <summary>
@@ -682,21 +707,39 @@ public class PaycheckPlanService(
                 .Select(t => (t.TransactionDate, t.Amount)).ToList());
         }
 
+        // A transfer the user kept (edited, submitted) or cleared/skipped stands for its payday's move, even when it was
+        // moved to a later day in that pay period (see TransferDays).
         var kept = (await cfRepo.GetProjectedForCategoryAsync(userId, TransactionCategory.SetAsideTransfer))
             .Where(t => t.IsManualOverride || t.IsSubmitted)
-            .Select(t => (t.BankAccountId, t.TransactionDate, t.Description)).ToHashSet();
+            .Select(t => (t.BankAccountId, t.Description, t.TransactionDate));
         var done = (await actionLogRepo.GetRecentAsync(userId, null))
-            .Select(l => (l.BankAccountId, l.TransactionDate, l.Description)).ToHashSet();
-        bool Seen((int, DateOnly, string) key) => kept.Contains(key) || done.Contains(key);
+            .Select(l => (l.BankAccountId, l.Description, l.TransactionDate));
+        var handled = HandledMoves(incomes, accounts.ToDictionary(a => a.Id, a => a.Name), kept.Concat(done));
+        return (cash, handled, releaseRows);
+    }
+
+    /// <summary>
+    /// Which paydays' moves the user already handled (income id, payday, set-aside account): a transfer side they kept
+    /// (edited, submitted) or cleared/skipped, dated from that payday up to the income's next one — a transfer moved to a
+    /// later day in the pay period still stands for its payday.
+    /// </summary>
+    /// <param name="handledRows">Transfer sides the user handled: account, description, date.</param>
+    public static Func<int, DateOnly, int, bool> HandledMoves(IEnumerable<Income> incomes, IReadOnlyDictionary<int, string> accountNames,
+        IEnumerable<(int BankAccountId, string Description, DateOnly Date)> handledRows)
+    {
+        var seen = handledRows.ToLookup(k => (k.BankAccountId, k.Description), k => k.Date);
+        bool Seen(int account, string description, DateOnly payday, DateOnly nextPayday) =>
+            seen[(account, description)].Any(d => d >= payday && d < nextPayday);
 
         var incomeById = incomes.ToDictionary(i => i.Id);
-        var names = accounts.ToDictionary(a => a.Id, a => a.Name);
-        bool Handled(int incomeId, DateOnly date, int accountId) =>
-            incomeById.TryGetValue(incomeId, out var income)
-            && (Seen((accountId, date, MoveInDescription(income.Name)))
-                || income.BankAccountId is { } from
-                   && Seen((from, date, MoveOutDescription(income.Name, names.GetValueOrDefault(accountId, "set-aside account")))));
-        return (cash, Handled, releaseRows);
+        return (incomeId, payday, accountId) =>
+        {
+            if (!incomeById.TryGetValue(incomeId, out var income)) return false;
+            var next = new Income { NextPaymentDate = payday, Frequency = income.Frequency }.AdvancePaymentDate();
+            return Seen(accountId, MoveInDescription(income.Name), payday, next)
+                   || income.BankAccountId is { } from
+                      && Seen(from, MoveOutDescription(income.Name, accountNames.GetValueOrDefault(accountId, "set-aside account")), payday, next);
+        };
     }
 
     /// <summary>The payday transfers to set-aside accounts as cash-flow entries: pairs, always out then in — out of

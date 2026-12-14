@@ -304,6 +304,11 @@ else
                                     @t.TransactionDate.ToString("MMM d, yyyy")
                                 </td>
                                 <td>
+                                    @if (t.Category == TransactionCategory.SetAsideTransfer && t.Amount < 0 && t.ReferenceId is { } fromIncome
+                                         && _paydays.Contains((fromIncome, t.TransactionDate)))
+                                    {
+                                        <span class="text-muted me-1" title="From the paycheck above">↳</span>
+                                    }
                                     @SourceLink(t)
                                     @if (t.MovedFromAccountId is { } usualId)
                                     {
@@ -368,12 +373,16 @@ else
                                             <span class="me-1 text-muted small">@SubmitText(t).DateLabel</span>
                                             <input type="date" class="form-control form-control-sm d-inline-block me-1" style="width:145px"
                                                    @bind="_submitDate" @bind:format="yyyy-MM-dd" />
-                                            <span class="me-1 text-muted small">Amount: $</span>
-                                            <input type="number" step="0.01" min="0" class="form-control form-control-sm d-inline-block me-1" style="width:100px"
-                                                   title="Change this if the amount differs from what was expected"
-                                                   @bind="_submitAmount" />
+                                            @if (t.Category != TransactionCategory.SetAsideTransfer)
+                                            {
+                                                <span class="me-1 text-muted small">Amount: $</span>
+                                                <input type="number" step="0.01" min="0" class="form-control form-control-sm d-inline-block me-1" style="width:100px"
+                                                       title="Change this if the amount differs from what was expected"
+                                                       @bind="_submitAmount" />
+                                            }
                                             <button class="btn btn-sm btn-info me-1" @onclick="() => ConfirmSubmit(t)">Confirm</button>
                                             <button class="btn btn-sm btn-outline-secondary" @onclick="CancelSubmit">Cancel</button>
+                                            @RowError
                                         }
                                         else if (_changingDateId == t.Id)
                                         {
@@ -392,6 +401,7 @@ else
                                             }
                                             <button class="btn btn-sm btn-primary me-1" @onclick="() => SaveDateAmount(t)">Save</button>
                                             <button class="btn btn-sm btn-outline-secondary" @onclick="() => _changingDateId = null">Cancel</button>
+                                            @RowError
                                         }
                                         else if (_movingId == t.Id)
                                         {
@@ -410,7 +420,7 @@ else
                                             @if (!t.IsAutoDraft || CanChangeAmount(t))
                                             {
                                                 <button class="btn btn-sm btn-outline-secondary me-1"
-                                                        title="@(t.IsAutoDraft ? "Change the amount, this payment only" : CanChangeAmount(t) ? "Change the date or amount, this payment only" : "Change date")"
+                                                        title="@(t.IsAutoDraft ? "Change the amount, this payment only" : CanChangeAmount(t) ? "Change the date or amount, this payment only" : t.Category == TransactionCategory.SetAsideTransfer ? "Change the day (both sides move together). The amount comes from the bills it's for." : "Change date")"
                                                         @onclick="() => BeginChangeDate(t)">📅</button>
                                             }
                                             @if (PaymentAccountService.CanMove(t) && _payFromAccounts.Any(a => a.Id != t.BankAccountId))
@@ -590,6 +600,8 @@ else
     private int _beforeThisMonth;
     private int? _changingDateId;
     private DateOnly _editDate;
+    private string? _rowError;   // why the date in the open editor can't be used
+    private HashSet<(int IncomeId, DateOnly Date)> _paydays = [];   // paychecks shown, to mark their transfers
     private decimal _editAmount;   // positive; the entry keeps its sign
 
     // Paying one payment from another account: the accounts it can come from, and the payment being moved.
@@ -735,8 +747,11 @@ else
         _dip = AccountMinimum.FindDip(_account, raw, today, today.AddMonths(ChartMonths));
         _beforeThisMonth = raw.Count(t => t.IsProjected && t.TransactionDate < _thisMonth) + _stale.Count;
         _days = DailyBalances.Build(_account.CurrentBalance, raw.Concat(interest), today, today.AddMonths(ChartMonths));
+        _paydays = raw.Where(t => t.Category == TransactionCategory.Income && t.ReferenceId.HasValue)
+            .Select(t => (t.ReferenceId!.Value, t.TransactionDate)).ToHashSet();
         _changingDateId = null;
         _submittingId = null;
+        _rowError = null;
         _loading = false;
     }
 
@@ -780,12 +795,29 @@ else
         _changingDateId = t.Id;
         _submittingId = null;
         _movingId = null;
+        _rowError = null;
         _editDate = t.TransactionDate;
         _editAmount = Math.Abs(t.Amount);
     }
 
     private async Task SaveDateAmount(CashFlowTransaction t)
     {
+        if (t.Category == TransactionCategory.SetAsideTransfer)
+        {
+            // Both sides move together, within the check's pay period, so they stay a pair and still count as that
+            // payday's transfer.
+            if (_editDate != t.TransactionDate)
+            {
+                var (pair, income) = await TransferPartsAsync(t);
+                if (!TransferDateOk(t, _editDate, income)) return;
+                await CashFlowRepo.UpdateManualOverrideDateAsync(t.Id, _userId, _editDate);
+                if (pair is not null) await CashFlowRepo.UpdateManualOverrideDateAsync(pair.Id, _userId, _editDate);
+                await PlanSvc.PushSetAsideTransfersAsync(_userId);
+            }
+            _changingDateId = null;
+            await LoadAsync();
+            return;
+        }
         // Only a changed, positive amount is written, keeping the entry's sign (a payment stays a payment).
         decimal? amount = CanChangeAmount(t) && _editAmount > 0 && _editAmount != Math.Abs(t.Amount)
             ? (t.Amount < 0 ? -_editAmount : _editAmount) : null;
@@ -825,6 +857,7 @@ else
         _submitDate = t.TransactionDate;   // default to the date it's already expected to clear, not today
         _submitAmount = Math.Abs(t.Amount);
         _changingDateId = null;
+        _rowError = null;
     }
 
     private void CancelSubmit() => _submittingId = null;
@@ -832,6 +865,8 @@ else
     private async Task Unsubmit(CashFlowTransaction t)
     {
         await CashFlowRepo.MarkAsUnsubmittedAsync(t.Id, _userId);
+        if (t.Category == TransactionCategory.SetAsideTransfer && (await TransferPartsAsync(t)).Pair is { } pair)
+            await CashFlowRepo.MarkAsUnsubmittedAsync(pair.Id, _userId);
         if (t.Category == TransactionCategory.Bill && t.BillOccurrenceId is { } occId)
             await UpdateLinkedOccurrenceAsync(occId, o => { o.Status = BillOccurrenceStatus.Received; o.SubmittedDate = null; });
         else if (t.Category == TransactionCategory.Bill && t.ReferenceId.HasValue)
@@ -854,8 +889,49 @@ else
             : new("📤 Submit", "I told the company — record the expected payment date", "Expected payment date:",
                   "📤 Submitted – Pending", "Payment submitted — waiting for it to clear");
 
+    private RenderFragment RowError => __builder =>
+    {
+        if (_rowError is not null)
+        {
+            <div class="small text-danger text-wrap mt-1">@_rowError</div>
+        }
+    };
+
+    /// <summary>The other side of a set-aside transfer and the income it's from.</summary>
+    private async Task<(CashFlowTransaction? Pair, MoneyWeb.Data.Models.Income? Income)> TransferPartsAsync(CashFlowTransaction t)
+    {
+        if (t.ReferenceId is not { } incomeId) return (null, null);
+        var pair = PaycheckPlanService.TransferPair(
+            await CashFlowRepo.GetForSourceAsync(incomeId, _userId, TransactionCategory.SetAsideTransfer), t);
+        return (pair, await IncomeRepo.GetByIdAsync(incomeId, _userId));
+    }
+
+    /// <summary>A transfer stays in its check's pay period: from the payday until the next check comes in.</summary>
+    private bool TransferDateOk(CashFlowTransaction t, DateOnly date, MoneyWeb.Data.Models.Income? income)
+    {
+        if (income is null) return true;
+        var (from, through) = PaycheckPlanService.TransferDays(income, t.TransactionDate);
+        if (date >= from && date <= through) return true;
+        _rowError = from == DateOnly.MinValue
+            ? $"Pick a day before {through.AddDays(1):MMM d}, when the next {income.Name} check comes in."
+            : $"Pick a day from {from:MMM d} to {through:MMM d}: this check's payday until the next {income.Name} check.";
+        return false;
+    }
+
     private async Task ConfirmSubmit(CashFlowTransaction t)
     {
+        if (t.Category == TransactionCategory.SetAsideTransfer)
+        {
+            // Sent: both sides, on the date it should land (in this pay period). The amount is the bills' share.
+            var (pair, income) = await TransferPartsAsync(t);
+            if (!TransferDateOk(t, _submitDate, income)) return;
+            await CashFlowRepo.MarkAsSubmittedAsync(t.Id, _userId, _submitDate);
+            if (pair is not null) await CashFlowRepo.MarkAsSubmittedAsync(pair.Id, _userId, _submitDate);
+            if (_submitDate != t.TransactionDate) await PlanSvc.PushSetAsideTransfersAsync(_userId);
+            _submittingId = null;
+            await LoadAsync();
+            return;
+        }
         var originalDate = t.TransactionDate;
         // Only a changed, positive amount is written, keeping the transaction's sign (outflow stays an outflow).
         decimal? paid = _submitAmount > 0 && _submitAmount != Math.Abs(t.Amount) ? _submitAmount : null;

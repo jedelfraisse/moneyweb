@@ -98,8 +98,8 @@ public class CashFlowActionService(
         else if (tx.Category == TransactionCategory.SetAsideTransfer && tx.ReferenceId is { } transferIncomeId)
         {
             // A transfer to the set-aside account is two entries (out and in): both happen, or neither does.
-            snap.PairedTransaction = (await cfRepo.GetForSourceAsync(transferIncomeId, userId, TransactionCategory.SetAsideTransfer))
-                .FirstOrDefault(t => t.Id != tx.Id && t.TransactionDate == tx.TransactionDate && t.Amount == -tx.Amount);
+            snap.PairedTransaction = PaycheckPlanService.TransferPair(
+                await cfRepo.GetForSourceAsync(transferIncomeId, userId, TransactionCategory.SetAsideTransfer), tx);
             if (snap.PairedTransaction is { } pair) await cfRepo.DeleteAsync(pair.Id, userId);
         }
 

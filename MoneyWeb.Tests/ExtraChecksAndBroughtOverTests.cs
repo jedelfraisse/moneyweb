@@ -176,7 +176,7 @@ public class ExtraChecksAndBroughtOverTests
     }
 
     [Fact]
-    public void A_days_entries_sort_income_auto_draft_direct_payment_set_aside_then_projected()
+    public void A_days_entries_sort_income_set_aside_auto_draft_direct_payment_then_projected()
     {
         var day = new DateOnly(2026, 12, 15);
         CashFlowTransaction[] rows =
@@ -189,7 +189,7 @@ public class ExtraChecksAndBroughtOverTests
             new() { Id = 6, TransactionDate = day.AddDays(-1), Description = "Day before", Amount = -5, Category = TransactionCategory.Bill }
         ];
 
-        Assert.Equal(["Day before", "Income", "Auto-draft", "Direct", "Set aside", "Projected"],
+        Assert.Equal(["Day before", "Income", "Set aside", "Auto-draft", "Direct", "Projected"],
             rows.InDayOrder().Select(t => t.Description));
     }
 }
