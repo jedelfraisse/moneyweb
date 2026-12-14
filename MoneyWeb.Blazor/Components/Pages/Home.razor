@@ -216,7 +216,7 @@ else
                 {
                     <div>
                         <div class="text-muted small">Next check · @next.Paycheck.Date.ToString("MMM d")</div>
-                        @if (next.Paycheck.IsExtra)
+                        @if (next.Paycheck.IsFree)
                         {
                             <div class="fw-semibold text-success">@next.Paycheck.Amount.ToString("C") extra check — free for debt or a buffer</div>
                         }
@@ -233,6 +233,10 @@ else
                                     <span class="@(next.HeldBack > 0 ? "text-warning-emphasis" : "text-success")">@next.Spendable.ToString("C") to spend</span>
                                 }
                             </div>
+                            @if (next.BroughtOver > 0)
+                            {
+                                <div class="small text-info-emphasis">Includes @next.BroughtOver.ToString("C") brought over from your balance</div>
+                            }
                             @if (next.HeldBack > 0)
                             {
                                 <div class="small text-warning-emphasis">Hold @next.HeldBack.ToString("C") for bills before the check after next</div>

@@ -41,10 +41,10 @@ public class IncomeRepository(string connectionString) : IIncomeRepository
         using var conn = Connect();
         var sql = """
             INSERT INTO Income (UserId, BankAccountId, Name, Description, IncomeType, IsVariable,
-                                EstimatedAmount, Frequency, NextPaymentDate, IsActive, IncludeInPlan, Notes, CreatedAt, UpdatedAt)
+                                EstimatedAmount, Frequency, NextPaymentDate, IsActive, IncludeInPlan, ExtraChecksShareBills, Notes, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES (@UserId, @BankAccountId, @Name, @Description, @IncomeType, @IsVariable,
-                    @EstimatedAmount, @Frequency, @NextPaymentDate, @IsActive, @IncludeInPlan, @Notes, GETUTCDATE(), GETUTCDATE())
+                    @EstimatedAmount, @Frequency, @NextPaymentDate, @IsActive, @IncludeInPlan, @ExtraChecksShareBills, @Notes, GETUTCDATE(), GETUTCDATE())
             """;
         return await conn.ExecuteScalarAsync<int>(sql, income);
     }
@@ -57,7 +57,7 @@ public class IncomeRepository(string connectionString) : IIncomeRepository
                 BankAccountId = @BankAccountId, Name = @Name, Description = @Description,
                 IncomeType = @IncomeType, IsVariable = @IsVariable, EstimatedAmount = @EstimatedAmount,
                 Frequency = @Frequency, NextPaymentDate = @NextPaymentDate,
-                IsActive = @IsActive, IncludeInPlan = @IncludeInPlan, Notes = @Notes, UpdatedAt = GETUTCDATE()
+                IsActive = @IsActive, IncludeInPlan = @IncludeInPlan, ExtraChecksShareBills = @ExtraChecksShareBills, Notes = @Notes, UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """;
         await conn.ExecuteAsync(sql, income);

@@ -68,7 +68,8 @@ public class SetAsideAccountTests
         [
             new() { Id = 1, Name = "Direct to Ally", EstimatedAmount = 1000, Frequency = IncomeFrequency.SemiMonthly, NextPaymentDate = new(2026, 12, 15), BankAccountId = Ally },
             // Bi-weekly: Jan 1, 15, 29 — the 29th is the month's third, an extra paycheck.
-            new() { Id = 2, Name = "Bi-weekly", EstimatedAmount = 1000, Frequency = IncomeFrequency.BiWeekly, NextPaymentDate = new(2027, 1, 1), BankAccountId = Checking }
+            new() { Id = 2, Name = "Bi-weekly", EstimatedAmount = 1000, Frequency = IncomeFrequency.BiWeekly, NextPaymentDate = new(2027, 1, 1), BankAccountId = Checking,
+                    ExtraChecksShareBills = false }
         ];
 
         var rows = PaycheckPlanService.SetAsideTransfers(9, incomes, obligations, PaycheckPlanService.PlannedMonthlyIncome(incomes),
@@ -77,6 +78,25 @@ public class SetAsideAccountTests
         Assert.DoesNotContain(rows, r => r.ReferenceId == 1);
         Assert.Equal([new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 15)],
             rows.Where(r => r.Amount < 0).Select(r => r.TransactionDate).ToArray());
+    }
+
+    [Fact]
+    public void An_extra_check_that_shares_the_bills_moves_its_share_and_the_others_move_less()
+    {
+        Obligation[] obligations = [new(ObligationKind.Debt, 1, "House", 2000, PlanAction.SetAside, null, Ally)];
+        Income[] incomes =
+        [
+            new() { Id = 1, Name = "Direct to Ally", EstimatedAmount = 1000, Frequency = IncomeFrequency.SemiMonthly, NextPaymentDate = new(2026, 12, 15), BankAccountId = Ally },
+            new() { Id = 2, Name = "Bi-weekly", EstimatedAmount = 1000, Frequency = IncomeFrequency.BiWeekly, NextPaymentDate = new(2027, 1, 1), BankAccountId = Checking }
+        ];
+
+        var rows = PaycheckPlanService.SetAsideTransfers(9, incomes, obligations, PaycheckPlanService.PlannedMonthlyIncome(incomes),
+            new Dictionary<int, string>(), Today, new DateOnly(2027, 1, 31));
+
+        // January's five checks ($5,000) share the $2,000: each $1,000 check carries $400, the third bi-weekly one too.
+        var moves = rows.Where(r => r.Amount < 0).ToList();
+        Assert.Equal([new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 15), new DateOnly(2027, 1, 29)], moves.Select(r => r.TransactionDate).ToArray());
+        Assert.All(moves, r => Assert.Equal(-400m, r.Amount));
     }
 
     [Fact]
@@ -181,7 +201,7 @@ public class SetAsideAccountTests
         ];
         var paychecks = PaycheckPlanService.Paychecks(incomes, Today, new DateOnly(2026, 12, 20));
 
-        var plan = PaycheckPlanService.Allocate(paychecks, obligations, 8000, PaycheckPlanService.PlannedMonthlyByIncome(incomes));
+        var plan = PaycheckPlanService.Allocate(paychecks, obligations, 8000, PaycheckPlanService.IncomeBasisFor(incomes));
 
         var job = plan.Single(a => a.Paycheck.IncomeId == 1);
         var katie = plan.Single(a => a.Paycheck.IncomeId == 2);
@@ -269,7 +289,7 @@ public class SetAsideAccountTests
         ];
         var obligations = Service().BuildObligations(Today, [], [debt], [], [], null, paidFrom);
         var plan = PaycheckPlanService.Allocate(PaycheckPlanService.Paychecks(incomes, Today, new DateOnly(2026, 12, 20)), obligations,
-            PaycheckPlanService.PlannedMonthlyIncome(incomes), PaycheckPlanService.PlannedMonthlyByIncome(incomes));
+            PaycheckPlanService.PlannedMonthlyIncome(incomes), PaycheckPlanService.IncomeBasisFor(incomes));
 
         // Job and Katie make $8,000 a month together: Job's paycheck carries 3/8 of $400, Katie's 1/8, side work none.
         Assert.Equal(150m, plan.Single(a => a.Paycheck.IncomeId == 1).Lines.Single().Amount);
@@ -284,7 +304,7 @@ public class SetAsideAccountTests
         Obligation[] obligations = [new(ObligationKind.Bill, 1, "Phone", 100, PlanAction.SetAside, null, PaidFromIncomeIds: [42])];
 
         var a = PaycheckPlanService.Allocate(PaycheckPlanService.Paychecks(incomes, Today, new DateOnly(2026, 12, 20)), obligations,
-            4000, PaycheckPlanService.PlannedMonthlyByIncome(incomes)).Single();
+            4000, PaycheckPlanService.IncomeBasisFor(incomes)).Single();
 
         Assert.Equal(50m, a.Lines.Single().Amount);
     }

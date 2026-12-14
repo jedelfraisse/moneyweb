@@ -26,8 +26,37 @@ check has to carry the mortgage alone, and the month after a big bill doesn't co
 - If part of it has to be held back for now, the card says how much and why. Usually that's because set-asides are still building up.
 
 **Extra checks.** If you're paid every two weeks, a few months a year have a third check (or a fifth for weekly
-pay). The plan doesn't count on those, so none of an extra check is needed for bills. MoneyWeb suggests where it
-could go: extra principal on your highest-rate debt, or a buffer.
+pay). The plan counts on only the regular ones, so every month is covered without them. In a month that has one, the
+extra check **shares the month's bills** like a regular check: the bills are spread over all of that month's checks,
+so each one carries a little less and has more left for savings, a sinking fund or extra debt payments. A yearly
+bonus works the same way in the month it comes.
+
+Rather keep extra checks out of the bills? On **[Income](/income)**, edit the income and untick **Extra checks share
+their month's bills**. Then an extra check carries nothing, and the plan suggests where it could go: extra principal
+on your highest-rate debt, or a buffer.
+
+## Money brought over
+
+The money already in your spending accounts counts too. Whatever nothing needs before your first payday is
+**brought over** into the plan:
+
+- **A check that can't carry its part alone** gets what it's missing from that money, in date order, while it lasts.
+  That happens most when a set-aside account is still building up and a check has to move extra to catch up.
+- **Whatever is left** is added to the first check.
+- The card shows it as **"Brought over from your balance"**. A check is shown **short** only if the money brought
+  over runs out too.
+
+## When a check comes up short
+
+If a check is still short after the money brought over, or has to hold money back, the card tells you which kind of
+problem it is:
+
+- **Bills and debts are more than your income.** Moving dates around only puts it off. Lower the biggest items, or
+  bring in more. The warning at the top of the plan shows by how much each month.
+- **Timing.** Your income covers a month of bills, but too much is due before the next checks come in. The card lists
+  **payments you make yourself** coming up before then (auto-drafts and payments already sent aren't listed). Paying
+  one of those after your next payday, as long as it won't be late, leaves that money for what has to come out now.
+  To change a payment's date, use the 📅 **Change date** button on the account's cash flow.
 
 ## The set-aside account
 
@@ -78,6 +107,11 @@ that's due soon. The payday moves **catch up** on their own: the checks before t
 so the money is there on the due date. If only one check comes before it, that check moves everything the bill
 still needs. The plan shows it on the check as **"$X share + $Y catch-up"**. Once the account is ahead, the moves
 drop back to each check's share.
+
+**Paying the first big bill from your main account.** If a big bill is due before the set-aside account has much in
+it, and your main account already has the money, it's often simpler to pay that one bill straight from your main
+account and start the payday moves after it. Moving the money over first would take 1–3 business days anyway. Then
+the moves only have to build up for the next due date.
 
 A move never takes more than the whole check. If a bill is due before any check can cover it, the box at the top
 of the plan warns you, for example "It comes up $X short on Jan 1", and says how much extra to move now.
