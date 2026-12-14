@@ -337,7 +337,7 @@ else
                                     }
                                     else if (t.IsSubmitted)
                                     {
-                                        <span class="badge bg-warning text-dark" title="Payment submitted to vendor — awaiting clearance">📤 Submitted – Pending</span>
+                                        <span class="badge bg-warning text-dark" title="@SubmitText(t).BadgeTitle">@SubmitText(t).Badge</span>
                                     }
                                     else if (t.IsAutoDraft)
                                     {
@@ -365,12 +365,12 @@ else
                                     {
                                         @if (_submittingId == t.Id)
                                         {
-                                            <span class="me-1 text-muted small">Expected payment date:</span>
+                                            <span class="me-1 text-muted small">@SubmitText(t).DateLabel</span>
                                             <input type="date" class="form-control form-control-sm d-inline-block me-1" style="width:145px"
                                                    @bind="_submitDate" @bind:format="yyyy-MM-dd" />
                                             <span class="me-1 text-muted small">Amount: $</span>
                                             <input type="number" step="0.01" min="0" class="form-control form-control-sm d-inline-block me-1" style="width:100px"
-                                                   title="Change this if the amount you paid differs from what was expected"
+                                                   title="Change this if the amount differs from what was expected"
                                                    @bind="_submitAmount" />
                                             <button class="btn btn-sm btn-info me-1" @onclick="() => ConfirmSubmit(t)">Confirm</button>
                                             <button class="btn btn-sm btn-outline-secondary" @onclick="CancelSubmit">Cancel</button>
@@ -409,12 +409,12 @@ else
                                             }
                                             @if (!t.IsSubmitted && !t.IsAutoDraft && !(handled && t.Category == TransactionCategory.DebtPayment))
                                             {
-                                                <button class="btn btn-sm btn-outline-warning me-1" title="I told the vendor — record the expected payment date"
-                                                        @onclick="() => BeginSubmit(t)">📤 Submit</button>
+                                                <button class="btn btn-sm btn-outline-warning me-1" title="@SubmitText(t).Tooltip"
+                                                        @onclick="() => BeginSubmit(t)">@SubmitText(t).Button</button>
                                             }
                                             @if (t.IsSubmitted && !t.IsAutoDraft)
                                             {
-                                                <button class="btn btn-sm btn-outline-secondary me-1" title="Undo submitted — back to pending"
+                                                <button class="btn btn-sm btn-outline-secondary me-1" title="Undo — back to pending"
                                                         @onclick="() => Unsubmit(t)">↩</button>
                                             }
                                             <button class="btn btn-sm btn-outline-success me-1" title="Payment cleared/confirmed"
@@ -791,6 +791,20 @@ else
                 t.ReferenceId.Value, _userId, t.TransactionDate, BillOccurrenceStatus.Received, null);
         await LoadAsync();
     }
+
+    /// <summary>The words for "it's been sent" on an entry: a payment told to the company, a transfer sent, or money
+    /// coming in that's on its way.</summary>
+    private record SubmitWords(string Button, string Tooltip, string DateLabel, string Badge, string BadgeTitle);
+
+    private static SubmitWords SubmitText(CashFlowTransaction t) =>
+        t.Category == TransactionCategory.SetAsideTransfer
+            ? new("📤 Sent", "I've sent this transfer — record when it should land", "Expected date:",
+                  "📤 Sent – Pending", "Transfer sent — waiting for it to land")
+        : t.Amount >= 0
+            ? new("📥 On its way", "It's on its way — record when you expect it", "Expected date:",
+                  "📥 On its way", "On its way — waiting for it to arrive")
+            : new("📤 Submit", "I told the company — record the expected payment date", "Expected payment date:",
+                  "📤 Submitted – Pending", "Payment submitted — waiting for it to clear");
 
     private async Task ConfirmSubmit(CashFlowTransaction t)
     {
