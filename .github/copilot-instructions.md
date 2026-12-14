@@ -12,7 +12,6 @@ Core domains:
 
 ## Tech Stack
 
-- **Orchestration**: .NET Aspire (local dev orchestration and service discovery)
 - **Language**: C#, ASP.NET Core
 - **Database**: SQL Server (LocalDB for local dev)
 - **Data access**: Dapper (raw SQL, no EF Core)
@@ -26,15 +25,15 @@ MoneyWeb runs fully on its own at money.delfraisse.com. delfraisse.com is only a
 ## Solution Structure
 
 ```
-MoneyWeb.sln
-├── MoneyWeb.AppHost/          # .NET Aspire host — orchestrates all projects locally
+MoneyWeb.slnx
 ├── MoneyWeb.Data/             # Entity/model classes + Dapper repositories + FluentMigrator migrations
 │   └── Migrations/
-└── MoneyWeb.Blazor/           # Blazor Server app: pages, components, Bootstrap UI
-    ├── Components/
-    │   ├── Layout/
-    │   └── Pages/
-    └── Program.cs
+├── MoneyWeb.Blazor/           # Blazor Server app: pages, components, Bootstrap UI
+│   ├── Components/
+│   │   ├── Layout/
+│   │   └── Pages/
+│   └── Program.cs
+└── MoneyWeb.Tests/            # xUnit tests
 ```
 
 ## Build & Run Commands
@@ -44,8 +43,8 @@ MoneyWeb.sln
 dotnet restore
 dotnet build
 
-# Run via Aspire (starts all projects together — preferred for local dev)
-dotnet run --project MoneyWeb.AppHost
+# Run the site locally with live reload (or double-click run-local.bat)
+dotnet watch --project MoneyWeb.Blazor --launch-profile https
 
 # Run tests
 dotnet test
