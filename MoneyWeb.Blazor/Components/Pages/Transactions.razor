@@ -641,9 +641,7 @@ else
         var from = today.AddYears(-WindowYearsBack);
         var to = today.AddMonths(60);
         var raw = (await CashFlowRepo.GetForAccountAsync(_bankAccountId, _userId, from, to))
-            .OrderBy(t => t.TransactionDate)
-            .ThenBy(t => t.Amount >= 0 ? 0 : 1)
-            .ThenBy(t => t.Id)
+            .InDayOrder()
             .ToList();
 
         _stale = (await CashFlowRepo.GetForAccountBeforeAsync(_bankAccountId, _userId, from))
@@ -654,15 +652,16 @@ else
         // entries keep their order above).
         var interest = AccountInterest.MonthlyCredits(_account!, raw, today, to);
         // Reserve-here accounts: each payday's reserve shows as its own row, after that day's money in; paying a
-        // reserved bill releases it. Rank: money in, reserves, money out, interest.
+        // reserved bill releases it. Order within a day: money in, reserves, money out (auto-drafts, payments already
+        // acted on, set-aside transfers, then the rest), interest.
         _reserve = _account!.ReserveBigBillsHere ? await PlanSvc.GetReserveAsync(_userId, _bankAccountId, today) : null;
         var reserveRows = (_reserve?.Added ?? []).Select(e => (Tx: new CashFlowTransaction
         {
             BankAccountId = _bankAccountId, TransactionDate = e.Date, Description = e.Description, Amount = 0
-        }, Kind: 1, Change: e.Amount));
-        var combined = raw.Select(t => (Tx: t, Kind: t.Amount >= 0 ? 0 : 2, Change: _reserve?.Releases(t) == true ? t.Amount : 0m))
+        }, Kind: ReserveKind, Change: e.Amount));
+        var combined = raw.Select(t => (Tx: t, Kind: t.Amount >= 0 ? 0 : OutKind + CashFlowOrder.Rank(t), Change: _reserve?.Releases(t) == true ? t.Amount : 0m))
             .Concat(reserveRows)
-            .Concat(interest.Select(t => (Tx: t, Kind: 3, Change: 0m)))
+            .Concat(interest.Select(t => (Tx: t, Kind: InterestKind, Change: 0m)))
             .OrderBy(x => x.Tx.TransactionDate).ThenBy(x => x.Kind)
             .ToList();
 
@@ -676,7 +675,7 @@ else
                 {
                     running += x.Tx.Amount;
                     reserved = Math.Max(0, reserved + x.Change);
-                    return new TransactionRow(x.Tx, running, x.Kind == 3, x.Kind == 1, x.Change, _reserve is null ? null : reserved);
+                    return new TransactionRow(x.Tx, running, x.Kind == InterestKind, x.Kind == ReserveKind, x.Change, _reserve is null ? null : reserved);
                 }).ToList();
                 var subtotal = g.Sum(x => x.Tx.Amount);
                 var label = new DateOnly(g.Key.Year, g.Key.Month, 1).ToString("MMMM yyyy");
@@ -692,6 +691,9 @@ else
         _submittingId = null;
         _loading = false;
     }
+
+    // Row order within a day: money in (0), reserves, money out by CashFlowOrder.Rank, interest.
+    private const int ReserveKind = 1, OutKind = 2, InterestKind = 10;
 
     private async Task OverrideDate(CashFlowTransaction t, string? value)
     {

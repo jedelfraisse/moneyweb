@@ -20,10 +20,63 @@ public record Obligation(ObligationKind Kind, int SourceId, string Name, decimal
     int? MoveToAccountId = null, IReadOnlyCollection<int>? PaidFromIncomeIds = null, decimal? PerPaycheck = null);
 
 /// <summary>One expected paycheck. An extra paycheck is one beyond the regular count for its month (a bi-weekly
-/// third, a weekly fifth): the plan doesn't count on it, so all of it is free for debt or a buffer.</summary>
+/// third, a weekly fifth, a yearly bonus): the plan doesn't count on it monthly. By default it shares its month's
+/// bills with that month's other checks; when its income keeps extras free, all of it is free for debt or a buffer.</summary>
 /// <param name="IncomeId">The income it comes from (0 when built by hand).</param>
 /// <param name="BankAccountId">The account it lands in.</param>
-public record Paycheck(DateOnly Date, string IncomeName, decimal Amount, bool IsExtra, int IncomeId = 0, int? BankAccountId = null);
+/// <param name="ExtraSharesBills">An extra check that splits its month's bills like a regular one.</param>
+public record Paycheck(DateOnly Date, string IncomeName, decimal Amount, bool IsExtra, int IncomeId = 0, int? BankAccountId = null,
+    bool ExtraSharesBills = false)
+{
+    /// <summary>An extra check kept free: it carries no share of the bills.</summary>
+    public bool IsFree => IsExtra && !ExtraSharesBills;
+}
+
+/// <summary>
+/// What each paycheck's share of the month is measured against: the month's checks from the incomes in the plan.
+/// Usually that's the planned monthly income; in a month with an extra check that shares the bills (a bi-weekly
+/// third, a bonus), it's more, so every check that month carries a little less.
+/// </summary>
+public sealed class IncomeBasis(IEnumerable<Income> incomes)
+{
+    private readonly List<Income> _incomes = incomes.Where(i => i.EstimatedAmount > 0).ToList();
+
+    /// <summary>The regular monthly amount of these incomes (all of them when null): what the plan counts on.</summary>
+    public decimal Planned(IReadOnlyCollection<int>? ids = null) =>
+        Of(ids).Sum(i => i.EstimatedAmount * PaycheckPlanService.PlannedPaychecksPerMonth(i.Frequency));
+
+    /// <summary>What these incomes (all of them when null) pay in <paramref name="date"/>'s month in checks that
+    /// carry bills: regular ones, plus extra ones that share the bills.</summary>
+    public decimal MonthTotal(DateOnly date, IReadOnlyCollection<int>? ids = null) =>
+        Of(ids).Sum(i => i.EstimatedAmount * CountedChecks(i, date.Year, date.Month));
+
+    private IEnumerable<Income> Of(IReadOnlyCollection<int>? ids) => ids is null ? _incomes : _incomes.Where(i => ids.Contains(i.Id));
+
+    /// <summary>The income's checks in a month that carry bills.</summary>
+    public static int CountedChecks(Income i, int year, int month)
+    {
+        var all = ChecksInMonth(i, year, month);
+        return i.ExtraChecksShareBills ? all : Math.Min(all, PaycheckPlanService.PlannedPaychecksPerMonth(i.Frequency));
+    }
+
+    /// <summary>How many checks the income pays in a month, from its pay schedule.</summary>
+    public static int ChecksInMonth(Income i, int year, int month)
+    {
+        switch (i.Frequency)
+        {
+            case IncomeFrequency.Weekly or IncomeFrequency.BiWeekly:
+                var step = i.Frequency == IncomeFrequency.Weekly ? 7 : 14;
+                var first = new DateOnly(year, month, 1);
+                var last = first.AddMonths(1).AddDays(-1);
+                var offset = ((i.NextPaymentDate.DayNumber - first.DayNumber) % step + step) % step;
+                var firstPayday = first.DayNumber + offset;
+                return firstPayday > last.DayNumber ? 0 : (last.DayNumber - firstPayday) / step + 1;
+            case IncomeFrequency.SemiMonthly: return 2;
+            case IncomeFrequency.Yearly: return i.NextPaymentDate.Month == month ? 1 : 0;
+            default: return 1;
+        }
+    }
+}
 
 /// <summary>One payday transfer to a set-aside account: the paycheck's share of the bills paid from it, rounded up,
 /// plus any catch-up the account needs to have enough on a due date coming before set-asides have built up.</summary>
@@ -69,10 +122,18 @@ public record PlanLine(Obligation Obligation, decimal Amount);
 /// so every card's amount can be spent together.</param>
 /// <param name="PlannedMoves">The payday transfers as cash flow has them (with any catch-up). Null: worked out from the
 /// lines alone.</param>
+/// <param name="CouldMove">See <see cref="Movable"/>.</param>
+/// <param name="BroughtOver">Money already in the spending accounts before the first payday, not needed for anything
+/// due before it, given to this check: it covers what the check alone can't, and any left over goes to the first check.</param>
 public record PaycheckAllocation(Paycheck Paycheck, decimal ShareOfMonth, IReadOnlyList<PlanLine> Lines,
     decimal? CashLimit = null, DateOnly? LowPointDate = null, decimal? LowPointBalance = null, decimal EarlierSpending = 0,
-    IReadOnlyList<(int AccountId, decimal Amount)>? PlannedMoves = null, IReadOnlyList<MoveShortfall>? MoveShortfalls = null)
+    IReadOnlyList<(int AccountId, decimal Amount)>? PlannedMoves = null, IReadOnlyList<MoveShortfall>? MoveShortfalls = null,
+    decimal BroughtOver = 0, IReadOnlyList<CashLine>? CouldMove = null)
 {
+    /// <summary>When the check is short or has to hold money back: payments the user makes themselves, coming up before
+    /// the low point (or, when short, before the next check), that could move to a later date if they wouldn't be late.</summary>
+    public IReadOnlyList<CashLine> Movable => CouldMove ?? [];
+
     /// <summary>Payments from set-aside accounts this paycheck can't cover even by moving all of it.</summary>
     public IReadOnlyList<MoveShortfall> Shortfalls => MoveShortfalls ?? [];
 
@@ -102,10 +163,9 @@ public record PaycheckAllocation(Paycheck Paycheck, decimal ShareOfMonth, IReadO
 
     public static decimal RoundUpMove(decimal amount) => Math.Ceiling(amount);
 
-    /// <summary>What the plan leaves of the paycheck after its share of every bill and debt — once set-asides have
-    /// built up. For gas, groceries and the rest.</summary>
-    public decimal SafeToSpend => Paycheck.Amount - PayNowTotal - SetAsideTotal - MoveExtra;
-
+    /// <summary>What the plan leaves of the paycheck (plus any money brought over) after its share of every bill and
+    /// debt — once set-asides have built up. For gas, groceries and the rest. Negative: short even so.</summary>
+    public decimal SafeToSpend => Paycheck.Amount + BroughtOver - PayNowTotal - SetAsideTotal - MoveExtra;
     /// <summary>What can actually be spent from this paycheck now: the plan's amount, capped by what cash flow allows
     /// (bills coming out before later paychecks may need part or all of it while set-asides are still building up).</summary>
     public decimal Spendable => CashLimit is { } cash && cash < SafeToSpend ? cash : SafeToSpend;
@@ -127,7 +187,16 @@ public record SetAsideAccountStatus(int AccountId, string Name, decimal Balance,
 }
 
 /// <summary>A pending cash-flow entry on a checking/savings account.</summary>
-public record CashLine(DateOnly Date, string Account, string Description, decimal Amount, TransactionCategory Category);
+/// <param name="Movable">A payment the user makes themselves (not an auto-draft, not submitted yet): its date is theirs
+/// to change.</param>
+public record CashLine(DateOnly Date, string Account, string Description, decimal Amount, TransactionCategory Category,
+    bool Movable = false)
+{
+    /// <summary>Whether a cash-flow entry is a payment the user makes and hasn't sent yet, so it could move to another day.</summary>
+    public static bool IsMovable(CashFlowTransaction t) =>
+        t.Amount < 0 && !t.IsAutoDraft && !t.IsSubmitted
+        && t.Category is TransactionCategory.Bill or TransactionCategory.DebtPayment or TransactionCategory.CardCharge;
+}
 
 public class PaycheckPlan
 {
@@ -278,7 +347,7 @@ public class PaycheckPlanService(
         var inputs = await PrepareAsync(userId, today);
         var (incomes, excludedIncomeIds, debts, accounts, setAsideIds, reserveIds, obligations, planned) = inputs;
         var paychecks = Paychecks(incomes, today, today.AddDays(HorizonDays));
-        var allocations = Allocate(paychecks, obligations, planned, PlannedMonthlyByIncome(incomes));
+        var allocations = Allocate(paychecks, obligations, planned, IncomeBasisFor(incomes));
         var moveIds = inputs.MoveIds;
 
         // The payday moves and reserves exactly as cash flow has them, catch-up included.
@@ -353,7 +422,12 @@ public class PaycheckPlanService(
         if (cash.HasAccounts)
         {
             safeNow = cash.Timeline.Lowest(today, through).Balance;
+            var opening = accounts.Where(a => !setAsideIds.Contains(a.Id) && a.AccountType is AccountType.Checking or AccountType.Savings)
+                .Sum(a => a.CurrentBalance) - minimumsKept - reserves.Sum(r => r.Opening);
+            allocations = ApplyBroughtOver(allocations,
+                BroughtOverPool(cash.Timeline, opening, cash.Lines, today, paychecks.Select(p => (DateOnly?)p.Date).FirstOrDefault()));
             allocations = ApplyCashLimits(allocations, paychecks, cash.Timeline, today);
+            allocations = SuggestMoves(allocations, paychecks, cash.Lines, today);
         }
 
         return new PaycheckPlan
@@ -504,45 +578,52 @@ public class PaycheckPlanService(
             for (var guard = 0; probe.NextPaymentDate <= to && guard < 400; guard++)
             {
                 if (probe.NextPaymentDate >= today.AddDays(-31))
+                {
+                    var extra = IsExtraPaycheck(income.Frequency, probe.NextPaymentDate);
                     result.Add(new Paycheck(probe.NextPaymentDate, income.Name, income.EstimatedAmount,
-                        IsExtraPaycheck(income.Frequency, probe.NextPaymentDate), income.Id, income.BankAccountId));
+                        extra, income.Id, income.BankAccountId, extra && income.ExtraChecksShareBills));
+                }
                 probe.NextPaymentDate = probe.AdvancePaymentDate();
             }
         }
         return result.OrderBy(p => p.Date).ThenBy(p => p.IncomeName).ToList();
     }
 
-    /// <summary>Each included income's planned monthly amount (its regular paychecks), by income id.</summary>
-    public static Dictionary<int, decimal> PlannedMonthlyByIncome(IEnumerable<Income> incomes) =>
-        incomes.Where(i => i.EstimatedAmount > 0).ToDictionary(i => i.Id, i => i.EstimatedAmount * PlannedPaychecksPerMonth(i.Frequency));
+    /// <summary>What each paycheck's share is measured against, for the included incomes.</summary>
+    public static IncomeBasis IncomeBasisFor(IEnumerable<Income> incomes) => new(incomes);
 
     /// <summary>
-    /// The part of an obligation's monthly amount a paycheck carries: its size ÷ planned monthly income, or — for an
-    /// obligation paid from chosen incomes — its size ÷ those incomes' planned monthly total, and nothing from other
-    /// incomes. Extra paychecks carry nothing. Chosen incomes that aren't in the plan (inactive, left out, deleted)
-    /// don't count; if none are left, every paycheck carries it.
+    /// The part of an obligation's monthly amount a paycheck carries: its size ÷ what the incomes in the plan pay that
+    /// month in checks that carry bills, or — for an obligation paid from chosen incomes — its size ÷ what those
+    /// incomes pay that month, and nothing from other incomes. Most months that's the planned monthly income; a month
+    /// with an extra check that shares the bills spreads them over all its checks. Extra checks kept free carry
+    /// nothing. Chosen incomes that aren't in the plan (inactive, left out, deleted), or that have no regular checks,
+    /// don't count; if none are left, every paycheck carries it. Without a basis (paychecks built by hand), the share
+    /// is the paycheck ÷ planned monthly income.
     /// </summary>
-    public static decimal ShareFor(Obligation o, Paycheck p, decimal plannedMonthlyIncome, IReadOnlyDictionary<int, decimal>? byIncome)
+    public static decimal ShareFor(Obligation o, Paycheck p, decimal plannedMonthlyIncome, IncomeBasis? basis)
     {
-        if (p.IsExtra) return 0;
-        if (o.PaidFromIncomeIds is { Count: > 0 } ids && byIncome is not null)
-        {
-            var chosenMonthly = ids.Distinct().Sum(id => byIncome.GetValueOrDefault(id));
-            if (chosenMonthly > 0)
-                return ids.Contains(p.IncomeId) ? p.Amount / chosenMonthly : 0;
-        }
-        return plannedMonthlyIncome > 0 ? p.Amount / plannedMonthlyIncome : 0;
+        if (p.IsFree) return 0;
+        if (basis is null) return plannedMonthlyIncome > 0 ? p.Amount / plannedMonthlyIncome : 0;
+        if (o.PaidFromIncomeIds is { Count: > 0 } ids && basis.Planned(ids) > 0)
+            return ids.Contains(p.IncomeId) ? Part(p.Amount, basis.MonthTotal(p.Date, ids), basis.Planned(ids)) : 0;
+        return Part(p.Amount, basis.MonthTotal(p.Date), plannedMonthlyIncome);
     }
 
+    /// <summary>The paycheck's part of the month's total (the planned amount if the month's comes to nothing).</summary>
+    private static decimal Part(decimal amount, decimal monthTotal, decimal planned) =>
+        monthTotal >= amount && monthTotal > 0 ? amount / monthTotal : planned > 0 ? amount / planned : 0;
+
     public static List<PaycheckAllocation> Allocate(IEnumerable<Paycheck> paychecks, IReadOnlyList<Obligation> obligations, decimal plannedMonthlyIncome,
-        IReadOnlyDictionary<int, decimal>? byIncome = null) =>
+        IncomeBasis? basis = null) =>
         paychecks.Select(p =>
         {
-            var share = p.IsExtra || plannedMonthlyIncome <= 0 ? 0m : p.Amount / plannedMonthlyIncome;
+            var everyCheck = new Obligation(ObligationKind.Bill, 0, "", 0, PlanAction.PayNow, null);
+            var share = plannedMonthlyIncome <= 0 ? 0m : ShareFor(everyCheck, p, plannedMonthlyIncome, basis);
             List<PlanLine> lines = obligations
                 .Select(o => new PlanLine(o, o.PerPaycheck is { } fixedAmount
                     ? (o.PaidFromIncomeIds?.Contains(p.IncomeId) == true ? fixedAmount : 0)
-                    : Math.Round(o.Monthly * ShareFor(o, p, plannedMonthlyIncome, byIncome), 2)))
+                    : Math.Round(o.Monthly * ShareFor(o, p, plannedMonthlyIncome, basis), 2)))
                 .Where(l => l.Amount > 0)
                 .OrderBy(l => l.Obligation.Action).ThenBy(l => l.Obligation.NextDue ?? DateOnly.MaxValue).ThenBy(l => l.Obligation.Name)
                 .ToList();
@@ -644,8 +725,8 @@ public class PaycheckPlanService(
     }
 
     /// <summary>
-    /// Plans the payday moves to set-aside accounts. Each regular paycheck moves its share of the obligations paid from
-    /// each set-aside account, rounded up to whole dollars (extra paychecks carry no share; none when the paycheck
+    /// Plans the payday moves to set-aside accounts. Each paycheck that carries bills moves its share of the obligations paid from
+    /// each set-aside account, rounded up to whole dollars (extra checks kept free carry no share; none when the paycheck
     /// already lands in that account).
     /// <para>Shares alone take a few paydays to build up, so with <paramref name="cash"/> given, the moves also catch
     /// up: when the account would run short on a day, the paychecks from now to that day add the shortfall to their
@@ -665,7 +746,7 @@ public class PaycheckPlanService(
         var result = new List<PlannedMove>();
         if (plannedMonthlyIncome <= 0) return result;
         var incomeList = incomes.ToList();
-        var byIncome = PlannedMonthlyByIncome(incomeList);
+        var basis = IncomeBasisFor(incomeList);
         var paychecks = Paychecks(incomeList.Where(i => i.BankAccountId is not null), today, to);
 
         foreach (var (accountId, items) in obligations.Where(o => o.MoveToAccountId is not null)
@@ -678,7 +759,7 @@ public class PaycheckPlanService(
                 .Where(p => (p.BankAccountId != accountId || isReserve) && handled?.Invoke(p.IncomeId, p.Date, accountId) != true)
                 .ToList();
             var shares = movers.Select(p => PaycheckAllocation.RoundUpMove(
-                items.Sum(o => Math.Round(o.Monthly * ShareFor(o, p, plannedMonthlyIncome, byIncome), 2)))).ToArray();
+                items.Sum(o => Math.Round(o.Monthly * ShareFor(o, p, plannedMonthlyIncome, basis), 2)))).ToArray();
             var amounts = (decimal[])shares.Clone();
             var uncovered = new (decimal Short, DateOnly Date)[movers.Count];
             if (c is not null)
@@ -786,6 +867,61 @@ public class PaycheckPlanService(
     }
 
     /// <summary>
+    /// Money already in the spending accounts that nothing due before the first payday needs: the lowest projected
+    /// balance before it. When the first check is due today or overdue (not received yet, so not in the balance), it's
+    /// the balance less minimums and reserves and less what's still pending from before today. Never below zero.
+    /// </summary>
+    /// <param name="opening">Today's spending-account balances less minimums kept and money reserved.</param>
+    public static decimal BroughtOverPool(CashTimeline timeline, decimal opening, IEnumerable<CashLine> lines, DateOnly today, DateOnly? firstPayday)
+    {
+        if (firstPayday is not { } payday) return 0;
+        var pool = payday > today
+            ? timeline.Lowest(today, payday.AddDays(-1)).Balance
+            : opening + lines.Where(l => l.Date < today && l.Category != TransactionCategory.Income).Sum(l => l.Amount);
+        return Math.Max(0, pool);
+    }
+
+    /// <summary>
+    /// Gives the money brought over to the checks, in date order: each check that can't carry its part alone gets
+    /// what it's short, while the money lasts; whatever is left goes to the first check.
+    /// </summary>
+    public static List<PaycheckAllocation> ApplyBroughtOver(IEnumerable<PaycheckAllocation> allocations, decimal pool)
+    {
+        var result = allocations.OrderBy(a => a.Paycheck.Date).ThenBy(a => a.Paycheck.IncomeName).ToList();
+        if (pool <= 0 || result.Count == 0) return result;
+        for (var i = 0; i < result.Count && pool > 0; i++)
+        {
+            if (result[i].SafeToSpend >= 0) continue;
+            var take = Math.Min(pool, -result[i].SafeToSpend);
+            result[i] = result[i] with { BroughtOver = result[i].BroughtOver + take };
+            pool -= take;
+        }
+        if (pool > 0) result[0] = result[0] with { BroughtOver = result[0].BroughtOver + pool };
+        return result;
+    }
+
+    /// <summary>
+    /// For a check that's still short after the money brought over, or has to hold money back: the payments the user
+    /// makes themselves from its payday through its low point (or, when short, until the next check comes in), which
+    /// could move to a later date. Auto-drafts and payments already sent can't.
+    /// </summary>
+    public static List<PaycheckAllocation> SuggestMoves(IEnumerable<PaycheckAllocation> allocations, IReadOnlyList<Paycheck> paychecks,
+        IEnumerable<CashLine> lines, DateOnly today)
+    {
+        var movable = lines.Where(l => l.Movable).ToList();
+        return allocations.Select(a =>
+        {
+            if (a.SafeToSpend >= 0 && a.HeldBack <= 0) return a;
+            var from = a.Paycheck.Date < today ? today : a.Paycheck.Date;
+            var next = paychecks.Where(p => p.Date > a.Paycheck.Date).Select(p => (DateOnly?)p.Date).FirstOrDefault();
+            var to = a.SafeToSpend >= 0 && a.LowPointDate is { } low ? low
+                : next is { } n ? n.AddDays(-1) : WindowEnd(paychecks, a.Paycheck.Date, today);
+            var could = movable.Where(l => l.Date >= from && l.Date <= to).OrderBy(l => l.Date).ThenBy(l => l.Amount).ToList();
+            return could.Count == 0 ? a : a with { CouldMove = could };
+        }).ToList();
+    }
+
+    /// <summary>
     /// Caps each paycheck's safe-to-spend by cash flow, in date order, assuming every earlier paycheck's amount was
     /// spent on its payday. Each check covers its payday through the day before the paycheck after next, so together
     /// they cover every day: spending all the amounts shown never takes the balance below zero.
@@ -821,7 +957,7 @@ public class PaycheckPlanService(
         foreach (var a in accounts)
             lines.AddRange((await cfRepo.GetForAccountAsync(a.Id, userId, today.AddYears(-5), to))
                 .Where(t => !(t.Category == TransactionCategory.Income && t.ReferenceId is { } iid && excludedIncomeIds.Contains(iid)))
-                .Select(t => new CashLine(t.TransactionDate, a.Name, t.Description, t.Amount, t.Category)));
+                .Select(t => new CashLine(t.TransactionDate, a.Name, t.Description, t.Amount, t.Category, CashLine.IsMovable(t))));
 
         return new CashData(true, CashTimeline.Build(accounts.Sum(a => a.CurrentBalance), lines.Concat(notAvailable ?? []), today, to), lines);
     }
