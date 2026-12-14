@@ -121,14 +121,16 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
         tx.Commit();
     }
 
-    public async Task UpdateManualOverrideDateAsync(int id, int userId, DateOnly newDate)
+    public async Task UpdateManualOverrideDateAsync(int id, int userId, DateOnly newDate, decimal? newAmount = null)
     {
         using var conn = Connect();
         await conn.ExecuteAsync("""
             UPDATE CashFlowTransactions
-            SET TransactionDate = @Date, IsManualOverride = 1, UpdatedAt = GETUTCDATE()
+            SET TransactionDate = @Date, Amount = COALESCE(@Amount, Amount), IsManualOverride = 1,
+                WasManualBeforeMove = CASE WHEN MovedFromAccountId IS NOT NULL THEN 1 ELSE WasManualBeforeMove END,
+                UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
-            """, new { Id = id, UserId = userId, Date = newDate });
+            """, new { Id = id, UserId = userId, Date = newDate, Amount = newAmount });
     }
 
     public async Task SetPaymentAccountAsync(int id, int userId, int bankAccountId, int? movedFromAccountId, bool wasManualBeforeMove,

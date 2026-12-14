@@ -377,9 +377,20 @@ else
                                         }
                                         else if (_changingDateId == t.Id)
                                         {
-                                            <input type="date" class="form-control form-control-sm d-inline-block me-1" style="width:145px"
-                                                   value="@t.TransactionDate.ToString("yyyy-MM-dd")"
-                                                   @onchange="e => OverrideDate(t, e.Value?.ToString())" />
+                                            @if (!t.IsAutoDraft)
+                                            {
+                                                <span class="me-1 text-muted small">Date:</span>
+                                                <input type="date" class="form-control form-control-sm d-inline-block me-1" style="width:145px"
+                                                       @bind="_editDate" @bind:format="yyyy-MM-dd" />
+                                            }
+                                            @if (CanChangeAmount(t))
+                                            {
+                                                <span class="me-1 text-muted small">Amount: $</span>
+                                                <input type="number" step="0.01" min="0" class="form-control form-control-sm d-inline-block me-1" style="width:100px"
+                                                       title="This payment only, e.g. with a fee or a discount. Later payments keep their usual amount."
+                                                       @bind="_editAmount" />
+                                            }
+                                            <button class="btn btn-sm btn-primary me-1" @onclick="() => SaveDateAmount(t)">Save</button>
                                             <button class="btn btn-sm btn-outline-secondary" @onclick="() => _changingDateId = null">Cancel</button>
                                         }
                                         else if (_movingId == t.Id)
@@ -396,10 +407,11 @@ else
                                         }
                                         else
                                         {
-                                            @if (!t.IsAutoDraft)
+                                            @if (!t.IsAutoDraft || CanChangeAmount(t))
                                             {
-                                                <button class="btn btn-sm btn-outline-secondary me-1" title="Change date"
-                                                        @onclick="() => _changingDateId = t.Id">📅</button>
+                                                <button class="btn btn-sm btn-outline-secondary me-1"
+                                                        title="@(t.IsAutoDraft ? "Change the amount, this payment only" : CanChangeAmount(t) ? "Change the date or amount, this payment only" : "Change date")"
+                                                        @onclick="() => BeginChangeDate(t)">📅</button>
                                             }
                                             @if (PaymentAccountService.CanMove(t) && _payFromAccounts.Any(a => a.Id != t.BankAccountId))
                                             {
@@ -577,6 +589,8 @@ else
     private readonly DateOnly _thisMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private int _beforeThisMonth;
     private int? _changingDateId;
+    private DateOnly _editDate;
+    private decimal _editAmount;   // positive; the entry keeps its sign
 
     // Paying one payment from another account: the accounts it can come from, and the payment being moved.
     private List<BankAccount> _payFromAccounts = [];
@@ -751,6 +765,40 @@ else
         _undoMessage = back
             ? $"\"{t.Description}\" ({t.TransactionDate:MMM d}) is back to being paid from {AccountName(to)}."
             : $"\"{t.Description}\" ({t.TransactionDate:MMM d}) will be paid from {AccountName(to)} this time only. It's listed there now; later payments still come from {AccountName(t.MovedFromAccountId ?? t.BankAccountId)}.";
+        await LoadAsync();
+    }
+
+    /// <summary>Payments whose amount can change for one time (a fee, a discount): bills, debts, card payoffs and
+    /// entries added by hand. Not income (the paycheck's real amount is its own step) or set-aside transfers (the plan
+    /// works those out).</summary>
+    private static bool CanChangeAmount(CashFlowTransaction t) =>
+        t.IsProjected && t.Category is TransactionCategory.Bill or TransactionCategory.DebtPayment
+            or TransactionCategory.CardCharge or TransactionCategory.Other;
+
+    private void BeginChangeDate(CashFlowTransaction t)
+    {
+        _changingDateId = t.Id;
+        _submittingId = null;
+        _movingId = null;
+        _editDate = t.TransactionDate;
+        _editAmount = Math.Abs(t.Amount);
+    }
+
+    private async Task SaveDateAmount(CashFlowTransaction t)
+    {
+        // Only a changed, positive amount is written, keeping the entry's sign (a payment stays a payment).
+        decimal? amount = CanChangeAmount(t) && _editAmount > 0 && _editAmount != Math.Abs(t.Amount)
+            ? (t.Amount < 0 ? -_editAmount : _editAmount) : null;
+        if (_editDate == t.TransactionDate && amount is null) { _changingDateId = null; return; }
+        await CashFlowRepo.UpdateManualOverrideDateAsync(t.Id, _userId, t.IsAutoDraft ? t.TransactionDate : _editDate, amount);
+        // A payment for one exact bill occurrence: that occurrence's amount goes with it.
+        if (amount is { } a && t.Category == TransactionCategory.Bill && t.BillOccurrenceId is { } occId)
+            await UpdateLinkedOccurrenceAsync(occId, o =>
+            {
+                o.ActualAmount = Math.Abs(a);
+                if (o.IsOneOff) o.EstimatedAmount = Math.Abs(a);
+            });
+        _changingDateId = null;
         await LoadAsync();
     }
 
