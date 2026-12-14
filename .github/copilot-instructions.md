@@ -21,9 +21,7 @@ Core domains:
 
 ## delfraisse.com Ecosystem
 
-MoneyWeb is one of several apps under the delfraisse.com portal. It must function **fully independently** — the portal is a directory and optional service provider, not a dependency.
-
-Optional integrations (SSO via Microsoft Entra ID, shared user profiles, membership validation) are described in [`/sub-application-copilot-instructions.md`](/sub-application-copilot-instructions.md). Consult that file before implementing any cross-app or portal-facing feature.
+MoneyWeb runs fully on its own at money.delfraisse.com. delfraisse.com is only a marketing and information site that describes Money Manager; there's no shared API and nothing is reported back to it. Don't add any cross-app integration unless it's asked for.
 
 ## Solution Structure
 
