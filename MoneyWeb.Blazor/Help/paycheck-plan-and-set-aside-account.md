@@ -173,6 +173,9 @@ If a statement shows an amount **past due**, enter it on the debt (late fees inc
   before extra payments on any other debt, even one with a higher rate.
 - **Paying it per check?** Lenders put payments toward the oldest amount due first, so anything above the regular
   payment catches you up. The form shows about when you'll be current; after that the extra goes to principal.
+- **A payment you missed:** edit the debt and set **Next Due Date** to the date you missed (for example Dec 1). Saving
+  adds that payment to cash flow as **overdue**, counted as owed now; submit, clear or skip it when it's paid. The
+  next one is still due next month.
 - **Can't catch up?** Call the lender before the next due date and ask about a payment arrangement.
 - Once you're caught up, clear the past-due amount on the debt.
 

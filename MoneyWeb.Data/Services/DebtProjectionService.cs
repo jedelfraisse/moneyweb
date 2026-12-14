@@ -217,6 +217,15 @@ public class DebtProjectionService : IDebtProjectionService
     }
 
     /// <summary>
+    /// Whether a due date picked in the past on the debt form is a payment still owed: before today, not already paid
+    /// (the last payment is before it), and not a debt paid per paycheck (those follow the paydays). The form keeps only
+    /// the day of the month, so without this the missed payment would just disappear behind next month's.
+    /// </summary>
+    public static bool IsOwedPastPayment(Debt debt, DateOnly dueDate, DateOnly today) =>
+        dueDate != default && dueDate < today && !debt.PaysPerPaycheck
+        && (debt.LastPaymentDate is not { } paid || paid < dueDate);
+
+    /// <summary>
     /// When a past-due debt paid per paycheck is current again. Lenders put payments toward the oldest amount due, so
     /// it's caught up on the first payday when everything paid so far covers the past due plus each regular payment
     /// due by then (one a month on the due day). Null: not past due, no due day, or not within 5 years.
