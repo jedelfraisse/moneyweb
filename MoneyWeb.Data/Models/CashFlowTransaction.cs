@@ -19,6 +19,12 @@ public class CashFlowTransaction
     public bool IsExtraPayment { get; set; }        // debt payment on top of the monthly one, not in place of it
     public ExtraPaymentKind? ExtraPaymentKind { get; set; } // what an extra payment goes toward (principal, escrow, other)
     public PayoffStrategy? GeneratedByStrategy { get; set; }
+    /// <summary>Paid from this account this time only: the account the payment usually comes from. Null when it's in
+    /// its usual account. A moved payment is marked <see cref="IsManualOverride"/> so schedule rebuilds keep it.</summary>
+    public int? MovedFromAccountId { get; set; }
+    /// <summary>Whether the payment was already <see cref="IsManualOverride"/> before it was moved (received, submitted,
+    /// scheduled by hand, an extra payment); moving it back restores that.</summary>
+    public bool WasManualBeforeMove { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

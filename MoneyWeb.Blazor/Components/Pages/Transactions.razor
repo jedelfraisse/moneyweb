@@ -13,6 +13,7 @@
 @inject IDebtProjectionService DebtProjectionSvc
 @inject IPaycheckPlanService PlanSvc
 @inject ICashFlowActionService ActionSvc
+@inject IPaymentAccountService PaymentAccountSvc
 @inject NavigationManager Nav
 @inject SqidsEncoder<int> Sqids
 
@@ -293,15 +294,22 @@ else
                                 </tr>
                                 continue;
                             }
+                            var handled = PaymentAccountService.IsUserHandled(t);
                             var rowStyle = t.IsSubmitted ? "background-color:#dff0fa;" :
-                                           (t.IsManualOverride && t.Category == TransactionCategory.Bill) ? "background-color:#ede9ff;" :
-                                           (t.IsManualOverride && t.Category == TransactionCategory.DebtPayment) ? "background-color:#fdebd0;" :
-                                           t.IsManualOverride ? "background-color:#f2f2f2;" : "";
+                                           (handled && t.Category == TransactionCategory.Bill) ? "background-color:#ede9ff;" :
+                                           (handled && t.Category == TransactionCategory.DebtPayment) ? "background-color:#fdebd0;" :
+                                           handled ? "background-color:#f2f2f2;" : "";
                             <tr style="@rowStyle">
                                 <td class="text-nowrap">
                                     @t.TransactionDate.ToString("MMM d, yyyy")
                                 </td>
-                                <td>@SourceLink(t)</td>
+                                <td>
+                                    @SourceLink(t)
+                                    @if (t.MovedFromAccountId is { } usualId)
+                                    {
+                                        <div class="small text-muted" title="Later payments still come from @AccountName(usualId)">↪ Paid from here this time only · usually from @AccountName(usualId)</div>
+                                    }
+                                </td>
                                 <td class="text-end fw-semibold @(t.Amount >= 0 ? "text-success" : "text-danger")">
                                     @t.Amount.ToString("C")
                                     @if (t.IsProjected && t.Category == TransactionCategory.Bill && t.IsSubmitted)
@@ -335,15 +343,15 @@ else
                                     {
                                         <span class="badge bg-info text-dark" title="Vendor pulls automatically — date is fixed">Auto-Draft</span>
                                     }
-                                    else if (t.IsManualOverride && t.Category == TransactionCategory.Bill)
+                                    else if (handled && t.Category == TransactionCategory.Bill)
                                     {
                                         <span class="badge bg-primary">📥 Received</span>
                                     }
-                                    else if (t.IsManualOverride && t.Category == TransactionCategory.DebtPayment)
+                                    else if (handled && t.Category == TransactionCategory.DebtPayment)
                                     {
                                         <span class="badge bg-warning text-dark">⏳ Pending @(t.IsExtraPayment ? t.ExtraPaymentKind switch { ExtraPaymentKind.Escrow => "Escrow ", ExtraPaymentKind.Other => "Extra ", _ => "Extra Principal " } : "")Payment</span>
                                     }
-                                    else if (t.IsManualOverride)
+                                    else if (handled)
                                     {
                                         <span class="badge bg-secondary">Manual – Custom Date</span>
                                     }
@@ -374,6 +382,18 @@ else
                                                    @onchange="e => OverrideDate(t, e.Value?.ToString())" />
                                             <button class="btn btn-sm btn-outline-secondary" @onclick="() => _changingDateId = null">Cancel</button>
                                         }
+                                        else if (_movingId == t.Id)
+                                        {
+                                            <span class="me-1 text-muted small">Pay this one from:</span>
+                                            <select class="form-select form-select-sm d-inline-block me-1" style="width:auto" @bind="_moveTo">
+                                                @foreach (var a in _payFromAccounts.Where(a => a.Id != t.BankAccountId))
+                                                {
+                                                    <option value="@a.Id">@a.Name@(a.Id == t.MovedFromAccountId ? " (usual)" : "")</option>
+                                                }
+                                            </select>
+                                            <button class="btn btn-sm btn-primary me-1" @onclick="() => MovePayment(t)">Move</button>
+                                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => _movingId = null">Cancel</button>
+                                        }
                                         else
                                         {
                                             @if (!t.IsAutoDraft)
@@ -381,7 +401,13 @@ else
                                                 <button class="btn btn-sm btn-outline-secondary me-1" title="Change date"
                                                         @onclick="() => _changingDateId = t.Id">📅</button>
                                             }
-                                            @if (!t.IsSubmitted && !t.IsAutoDraft && !(t.IsManualOverride && t.Category == TransactionCategory.DebtPayment))
+                                            @if (PaymentAccountService.CanMove(t) && _payFromAccounts.Any(a => a.Id != t.BankAccountId))
+                                            {
+                                                <button class="btn btn-sm btn-outline-secondary me-1"
+                                                        title="@(t.MovedFromAccountId is null ? "Pay this one from another account (this time only)" : "Pay from another account, or back from the usual one")"
+                                                        @onclick="() => BeginMove(t)">↪</button>
+                                            }
+                                            @if (!t.IsSubmitted && !t.IsAutoDraft && !(handled && t.Category == TransactionCategory.DebtPayment))
                                             {
                                                 <button class="btn btn-sm btn-outline-warning me-1" title="I told the vendor — record the expected payment date"
                                                         @onclick="() => BeginSubmit(t)">📤 Submit</button>
@@ -552,6 +578,12 @@ else
     private int _beforeThisMonth;
     private int? _changingDateId;
 
+    // Paying one payment from another account: the accounts it can come from, and the payment being moved.
+    private List<BankAccount> _payFromAccounts = [];
+    private Dictionary<int, string> _accountNames = [];
+    private int? _movingId;
+    private int _moveTo;
+
     // Pending items older than the lookback window — surfaced only when some exist.
     private List<CashFlowTransaction> _stale = [];
     private bool _showStale;
@@ -623,8 +655,10 @@ else
         if (user?.IsApproved != true) { Nav.NavigateTo("/"); return; }
         _userId = user.Id;
 
-        var accounts = await AccountRepo.GetAllAsync(_userId);
+        var accounts = (await AccountRepo.GetAllAsync(_userId)).ToList();
         _account = accounts.FirstOrDefault(a => a.Id == _bankAccountId);
+        _accountNames = accounts.ToDictionary(a => a.Id, a => a.Name);
+        _payFromAccounts = accounts.Where(a => a.AccountType is AccountType.Checking or AccountType.Savings).OrderBy(a => a.Name).ToList();
         if (_account is null) { _loading = false; return; }
 
         await LoadAsync();
@@ -695,6 +729,31 @@ else
     // Row order within a day: money in (0), reserves, money out by CashFlowOrder.Rank, interest.
     private const int ReserveKind = 1, OutKind = 2, InterestKind = 10;
 
+    private string AccountName(int id) => _accountNames.GetValueOrDefault(id, "another account");
+
+    private void BeginMove(CashFlowTransaction t)
+    {
+        _movingId = t.Id;
+        _changingDateId = null;
+        _submittingId = null;
+        // Moved already: offer the usual account first, to move it back.
+        _moveTo = t.MovedFromAccountId ?? _payFromAccounts.First(a => a.Id != t.BankAccountId).Id;
+    }
+
+    private async Task MovePayment(CashFlowTransaction t)
+    {
+        var to = _moveTo;
+        var back = to == t.MovedFromAccountId;
+        _movingId = null;
+        if (!await PaymentAccountSvc.MoveAsync(t, to, _userId)) return;
+        _lastActionText = null;
+        _lastActionLogId = null;
+        _undoMessage = back
+            ? $"\"{t.Description}\" ({t.TransactionDate:MMM d}) is back to being paid from {AccountName(to)}."
+            : $"\"{t.Description}\" ({t.TransactionDate:MMM d}) will be paid from {AccountName(to)} this time only. It's listed there now; later payments still come from {AccountName(t.MovedFromAccountId ?? t.BankAccountId)}.";
+        await LoadAsync();
+    }
+
     private async Task OverrideDate(CashFlowTransaction t, string? value)
     {
         if (!DateOnly.TryParse(value, out var newDate)) return;
@@ -710,7 +769,7 @@ else
     /// </summary>
     private static bool IsRecurringEstimate(CashFlowTransaction t) =>
         t.IsProjected && t.Category == TransactionCategory.Bill
-        && !t.IsSubmitted && !t.IsAutoDraft && !t.IsManualOverride && t.BillOccurrenceId is null;
+        && !t.IsSubmitted && !t.IsAutoDraft && !PaymentAccountService.IsUserHandled(t) && t.BillOccurrenceId is null;
 
     private void BeginSubmit(CashFlowTransaction t)
     {

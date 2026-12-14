@@ -125,6 +125,13 @@ If even the whole check isn't enough, its card is flagged in red, for example "T
 will still be $500 short on Dec 15". It moves all it can. Make arrangements for the rest: move money from savings, ask
 the company to move the due date or split the payment, or arrange to pay part late.
 
+**Pay that one from checking instead.** If there's no time to fill the set-aside account before a bill is due, pay
+just that payment from another account. In the set-aside account's cash flow, press **↪** on the payment and choose
+the account. It moves there this time only and is marked "usually from …"; later payments still come from the
+set-aside account. The set-aside account stops catching up for it, the checks go back to moving their normal share
+(toward the next payment), and what's safe to spend in checking goes down by the payment. Changed your mind? Press
+**↪** on it again and choose its usual account.
+
 ### Starting with the next check
 
 Often a check you already have is holding the money for the next big bills. **Clear that check** in cash flow

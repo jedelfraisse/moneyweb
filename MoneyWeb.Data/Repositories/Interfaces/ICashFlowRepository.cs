@@ -32,6 +32,10 @@ public interface ICashFlowRepository
     /// <summary>Update the date of a single transaction, marking it as a manual override.</summary>
     Task UpdateManualOverrideDateAsync(int id, int userId, DateOnly newDate);
 
+    /// <summary>Set a pending payment's account and its moved-from details (see <see cref="CashFlowTransaction.MovedFromAccountId"/>).</summary>
+    Task SetPaymentAccountAsync(int id, int userId, int bankAccountId, int? movedFromAccountId, bool wasManualBeforeMove,
+        bool isManualOverride);
+
     /// <summary>Mark a projected transaction as submitted to the vendor — awaiting clearance — and set its
     /// expected payment date, and optionally its amount (signed, as stored). Also pins it as a manual override so a
     /// later projection re-push won't drop it.</summary>
