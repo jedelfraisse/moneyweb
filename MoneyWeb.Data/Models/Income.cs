@@ -13,8 +13,9 @@ public enum IncomeFrequency
     BiWeekly = 1,
     SemiMonthly = 2,    // 1st and 15th
     Monthly = 3,
-    /// <summary>Once a year, e.g. a bonus. The plan treats it like an extra paycheck: it carries no share of the
-    /// monthly bills (it would swamp them) and is free for debt, a sinking fund or a buffer.</summary>
+    /// <summary>Once a year, e.g. a bonus. The plan treats it like an extra paycheck: the plan doesn't count on it
+    /// monthly, but in its month it shares the bills with the other checks (or stays free, see
+    /// <see cref="Income.ExtraChecksShareBills"/>).</summary>
     Yearly = 4
 }
 
@@ -34,6 +35,10 @@ public class Income
     /// <summary>Counted on by the paycheck plan. Off for income the user doesn't want to plan around (a side gig,
     /// irregular bonuses) — it still shows in cash flow, just not in the plan or "safe to spend now".</summary>
     public bool IncludeInPlan { get; set; } = true;
+    /// <summary>An extra check (a bi-weekly third, a weekly fifth, a yearly bonus) splits that month's bills with the
+    /// month's other checks, like a regular one, so each check that month carries less. Off: it carries no bills and
+    /// is all free for debt, savings or a buffer.</summary>
+    public bool ExtraChecksShareBills { get; set; } = true;
     public string? OwnerDisplayName { get; set; }
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }

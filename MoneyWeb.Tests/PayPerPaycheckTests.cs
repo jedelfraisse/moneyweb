@@ -53,7 +53,7 @@ public class PayPerPaycheckTests
 
         var paychecks = PaycheckPlanService.Paychecks([job, Katie], Today, new DateOnly(2027, 1, 31));
         var plan = PaycheckPlanService.Allocate(paychecks, obligations, PaycheckPlanService.PlannedMonthlyIncome([job, Katie]),
-            PaycheckPlanService.PlannedMonthlyByIncome([job, Katie]));
+            PaycheckPlanService.IncomeBasisFor([job, Katie]));
 
         Assert.All(plan.Where(a => a.Paycheck.IncomeId == 2), a => Assert.Equal(250m, a.PayNowTotal));
         Assert.Contains(plan, a => a.Paycheck.IncomeId == 2 && a.Paycheck.IsExtra);   // Jan 29: the month's third

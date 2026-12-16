@@ -40,6 +40,7 @@ public static class DataServiceExtensions
         services.AddScoped<IMonthSnapshotService, MonthSnapshotService>();
         services.AddScoped<IPaycheckPlanService, PaycheckPlanService>();
         services.AddScoped<ICashFlowActionService, CashFlowActionService>();
+        services.AddScoped<IPaymentAccountService, PaymentAccountService>();
         services.AddScoped<IBillPaymentService, BillPaymentService>();
         services.AddScoped<ICatchUpService, CatchUpService>();
         services.AddScoped<IDemoDataBuilder, DemoDataBuilder>();

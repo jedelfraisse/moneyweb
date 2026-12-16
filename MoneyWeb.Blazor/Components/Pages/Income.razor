@@ -236,6 +236,20 @@ else
                             </span>
                         </label>
                     </div>
+                    @if (_editing.IncludeInPlan && _editing.Frequency is IncomeFrequency.Weekly or IncomeFrequency.BiWeekly or IncomeFrequency.Yearly)
+                    {
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="chkExtraShares" @bind="_editing.ExtraChecksShareBills" />
+                            <label class="form-check-label" for="chkExtraShares">
+                                @(_editing.Frequency == IncomeFrequency.Yearly ? "This check shares its month's bills" : "Extra checks share their month's bills")
+                                <span class="text-muted small d-block">
+                                    @(_editing.Frequency == IncomeFrequency.Yearly
+                                        ? "On: in the month it comes, it carries part of the bills, like a regular check, so the other checks that month carry less. Off: it carries no bills and is all free for debt, savings or a buffer."
+                                        : "A month with a third bi-weekly (or fifth weekly) check spreads its bills over all of them, so each check carries less. Off: the extra check carries no bills and is all free for debt, savings or a buffer.")
+                                </span>
+                            </label>
+                        </div>
+                    }
                     @if (_error is not null)
                     {
                         <div class="alert alert-danger">@_error</div>
@@ -321,7 +335,7 @@ else
             Name = i.Name, Description = i.Description,
             IncomeType = i.IncomeType, IsVariable = i.IsVariable,
             EstimatedAmount = i.EstimatedAmount, Frequency = i.Frequency,
-            NextPaymentDate = i.NextPaymentDate, IsActive = i.IsActive, IncludeInPlan = i.IncludeInPlan,
+            NextPaymentDate = i.NextPaymentDate, IsActive = i.IsActive, IncludeInPlan = i.IncludeInPlan, ExtraChecksShareBills = i.ExtraChecksShareBills,
             Notes = i.Notes
         };
         _bankIdStr = i.BankAccountId.HasValue ? i.BankAccountId.Value.ToString() : string.Empty;

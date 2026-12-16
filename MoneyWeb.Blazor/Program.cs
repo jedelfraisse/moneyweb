@@ -10,8 +10,6 @@ using Sqids;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddServiceDefaults();
-
 // Self-hosted passwordless authentication (magic link + one-time code) with a
 // persistent 30-day sliding-expiration cookie — replaces Entra External ID (CIAM).
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -38,12 +36,12 @@ builder.Services.AddScoped<PasswordlessAuthService>();
 builder.Services.AddScoped<LoanInterestService>();
 builder.Services.AddHostedService<InterestAccrualBackgroundService>();
 
-// Email — SMTP when configured (e.g. a local dev catcher like smtp4dev, or a real relay in
-// production); otherwise falls back to logging the code/link to the console + /dev/sent-mail.
-// See MoneyWeb.Blazor/Services/Email/.
+// Email — in Development nothing is sent: the sign-in code and link are shown on the sign-in page (and at
+// /dev/sent-mail), whatever Smtp settings there are. Elsewhere (stage, production) SMTP when configured; without it
+// the email isn't sent and an error is logged. See MoneyWeb.Blazor/Services/Email/.
 builder.Services.AddSingleton<DevMailbox>();
 builder.Services.AddSingleton<EmailDiagnostics>();
-if (!string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
+if (!builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
 {
     builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 }
@@ -95,8 +93,6 @@ builder.Services.AddDataProtection()
 
 var app = builder.Build();
 
-app.MapDefaultEndpoints();
-
 // Apply any pending FluentMigrator migrations at startup
 app.Services.ApplyMigrations();
 
@@ -128,11 +124,9 @@ app.MapStaticAssets();
 app.MapAuthEndpoints();
 app.MapDemoEndpoints();
 
-// The Aspire defaults map /health only in Development. The deploy needs it in production too: it polls /health after
-// the upload (which is also what starts the app under IIS and runs migrations), and so do the offline and reconnect
-// pages. It only says "OK" — no details.
-if (!app.Environment.IsDevelopment())
-    app.MapGet("/health", () => Results.Text("OK")).AllowAnonymous();
+// The deploy polls /health after the upload (which is also what starts the app under IIS and runs migrations), and so
+// do the offline and reconnect pages. It only says "OK" — no details.
+app.MapGet("/health", () => Results.Text("OK")).AllowAnonymous();
 
 // The deploy announces an update: every open page shows the countdown banner, and the reply is how many people have
 // the site open, so the deploy only waits out the warning when someone is here. The caller proves it has the FTP

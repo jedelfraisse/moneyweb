@@ -26,8 +26,37 @@ check has to carry the mortgage alone, and the month after a big bill doesn't co
 - If part of it has to be held back for now, the card says how much and why. Usually that's because set-asides are still building up.
 
 **Extra checks.** If you're paid every two weeks, a few months a year have a third check (or a fifth for weekly
-pay). The plan doesn't count on those, so none of an extra check is needed for bills. MoneyWeb suggests where it
-could go: extra principal on your highest-rate debt, or a buffer.
+pay). The plan counts on only the regular ones, so every month is covered without them. In a month that has one, the
+extra check **shares the month's bills** like a regular check: the bills are spread over all of that month's checks,
+so each one carries a little less and has more left for savings, a sinking fund or extra debt payments. A yearly
+bonus works the same way in the month it comes.
+
+Rather keep extra checks out of the bills? On **[Income](/income)**, edit the income and untick **Extra checks share
+their month's bills**. Then an extra check carries nothing, and the plan suggests where it could go: extra principal
+on your highest-rate debt, or a buffer.
+
+## Money brought over
+
+The money already in your spending accounts counts too. Whatever nothing needs before your first payday is
+**brought over** into the plan:
+
+- **A check that can't carry its part alone** gets what it's missing from that money, in date order, while it lasts.
+  That happens most when a set-aside account is still building up and a check has to move extra to catch up.
+- **Whatever is left** is added to the first check.
+- The card shows it as **"Brought over from your balance"**. A check is shown **short** only if the money brought
+  over runs out too.
+
+## When a check comes up short
+
+If a check is still short after the money brought over, or has to hold money back, the card tells you which kind of
+problem it is:
+
+- **Bills and debts are more than your income.** Moving dates around only puts it off. Lower the biggest items, or
+  bring in more. The warning at the top of the plan shows by how much each month.
+- **Timing.** Your income covers a month of bills, but too much is due before the next checks come in. The card lists
+  **payments you make yourself** coming up before then (auto-drafts and payments already sent aren't listed). Paying
+  one of those after your next payday, as long as it won't be late, leaves that money for what has to come out now.
+  To change a payment's date, use the 📅 **Change date** button on the account's cash flow.
 
 ## The set-aside account
 
@@ -53,6 +82,9 @@ the bills are due.
 
 - Your main account's cash flow shows **"Set aside for big bills"** on each payday, and the set-aside account shows the matching deposit and the bills paid from it.
 - When a transfer happens, **clear** it on either account. Both sides clear together, and **Undo** puts both back.
+- Each payday's transfer shows right under its check (↳). Sending it a few days later? Use 📅 or **Sent** to change the
+  day, anywhere before the next check comes in; both sides move together and it still counts as that check's. The
+  amount is the bills' share, so it changes when the bills do.
 - The dashboard's next-check card reminds you how much to move.
 
 ### Reserving in the same account
@@ -79,6 +111,11 @@ so the money is there on the due date. If only one check comes before it, that c
 still needs. The plan shows it on the check as **"$X share + $Y catch-up"**. Once the account is ahead, the moves
 drop back to each check's share.
 
+**Paying the first big bill from your main account.** If a big bill is due before the set-aside account has much in
+it, and your main account already has the money, it's often simpler to pay that one bill straight from your main
+account and start the payday moves after it. Moving the money over first would take 1–3 business days anyway. Then
+the moves only have to build up for the next due date.
+
 A move never takes more than the whole check. If a bill is due before any check can cover it, the box at the top
 of the plan warns you, for example "It comes up $X short on Jan 1", and says how much extra to move now.
 
@@ -90,6 +127,13 @@ check or two. (A move that didn't happen has to be **skipped**; left pending, it
 If even the whole check isn't enough, its card is flagged in red, for example "This check can't cover it: Ally
 will still be $500 short on Dec 15". It moves all it can. Make arrangements for the rest: move money from savings, ask
 the company to move the due date or split the payment, or arrange to pay part late.
+
+**Pay that one from checking instead.** If there's no time to fill the set-aside account before a bill is due, pay
+just that payment from another account. In the set-aside account's cash flow, press **↪** on the payment and choose
+the account. It moves there this time only and is marked "usually from …"; later payments still come from the
+set-aside account. The set-aside account stops catching up for it, the checks go back to moving their normal share
+(toward the next payment), and what's safe to spend in checking goes down by the payment. Changed your mind? Press
+**↪** on it again and choose its usual account.
 
 ### Starting with the next check
 
@@ -132,6 +176,9 @@ If a statement shows an amount **past due**, enter it on the debt (late fees inc
   before extra payments on any other debt, even one with a higher rate.
 - **Paying it per check?** Lenders put payments toward the oldest amount due first, so anything above the regular
   payment catches you up. The form shows about when you'll be current; after that the extra goes to principal.
+- **A payment you missed:** edit the debt and set **Next Due Date** to the date you missed (for example Dec 1). Saving
+  adds that payment to cash flow as **overdue**, counted as owed now; submit, clear or skip it when it's paid. The
+  next one is still due next month.
 - **Can't catch up?** Call the lender before the next due date and ask about a payment arrangement.
 - Once you're caught up, clear the past-due amount on the debt.
 

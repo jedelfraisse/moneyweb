@@ -68,6 +68,19 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **Pay one payment from another account.** No time to fill the set-aside account before a big bill? Press **↪** on
+  that payment in cash flow and pay it from checking, this time only. Later payments still come from the usual
+  account, and the plan adjusts. See [When a check can't cover it](/help/paycheck-plan-and-set-aside-account#when-a-check-cant-cover-it).
+- **Money brought over.** The plan counts what's already in your spending accounts. A check that can't carry its part
+  alone (often while a set-aside account is building up) is covered by it instead of being shown short. See
+  [Money brought over](/help/paycheck-plan-and-set-aside-account#money-brought-over).
+- **When a check is still short, the plan says why.** Either bills and debts are more than income, or it's timing,
+  and then it lists the payments you make yourself that could move past your next payday.
+- **A day's cash flow in a clearer order:** income first, then auto-drafts, payments you've already sent or scheduled,
+  set-aside transfers, and last the projected ones you can still move.
+- **Extra checks share the bills.** A third bi-weekly check, a fifth weekly one or a yearly bonus now carries part of
+  its month's bills like a regular check, so every check that month keeps more. Prefer to keep it free for debt or
+  savings? Untick **Extra checks share their month's bills** on the income.
 - **A new front page.** Visitors see how MoneyWeb works in three steps, what it does, and an example payday. Help
   and the home page now describe MoneyWeb the same way.
 - **Admin accounts are just for running the site.** They get their own menu and dashboard (requests waiting for

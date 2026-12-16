@@ -193,17 +193,30 @@ else
             var pay = a.Paycheck;
             var late = pay.Date < p.Today;
             <div class="col-lg-6">
-                <div class="card h-100 @(pay.IsExtra ? "border-success" : a.SafeToSpend < 0 ? "border-danger" : "")">
+                <div class="card h-100 @(pay.IsFree ? "border-success" : a.SafeToSpend < 0 ? "border-danger" : "")">
                     <div class="card-header d-flex justify-content-between align-items-baseline">
                         <span>
                             <span class="fw-semibold">@pay.Date.ToString("ddd, MMM d")</span>
                             <span class="text-muted small">· @pay.IncomeName</span>
                             @if (late) { <span class="badge bg-warning text-dark ms-1" title="This pay date has passed but hasn't been cleared on the Transactions page">Not received yet</span> }
+                            @if (pay.IsExtra && !pay.IsFree) { <span class="badge bg-success-subtle text-success-emphasis ms-1" title="An extra check this month: it shares the month's bills with the other checks, so each carries a little less">Extra check</span> }
                         </span>
                         <span class="fw-semibold">@pay.Amount.ToString("C")</span>
                     </div>
                     <div class="card-body">
-                        @if (pay.IsExtra)
+                        @if (a.BroughtOver > 0)
+                        {
+                            <div class="d-flex justify-content-between small mb-2 text-info-emphasis">
+                                <span>
+                                    Brought over from your balance
+                                    <PageInfoPopover Title="Brought over"
+                                                     Content="Money already in your spending accounts that nothing due before your first payday needs. It covers what a check can't carry alone (often while set-asides are still building up), and the rest is added to the first check."
+                                                     HelpSlug="paycheck-plan-and-set-aside-account#money-brought-over" />
+                                </span>
+                                <span class="fw-semibold">+@a.BroughtOver.ToString("C")</span>
+                            </div>
+                        }
+                        @if (pay.IsFree)
                         {
                             <div class="text-success fw-semibold mb-1">🎉 Extra check</div>
                             <p class="small mb-2">
@@ -325,6 +338,38 @@ else
                                     </div>
                                 }
                             }
+                            @if (a.SafeToSpend < 0 && p.MonthlyShortfall > 0)
+                            {
+                                <div class="small text-danger mt-1">
+                                    Your bills and debts are more than your income each month, so moving dates around only puts this off.
+                                    Look at the biggest items below, or at bringing in more.
+                                </div>
+                            }
+                            else if (a.SafeToSpend < 0)
+                            {
+                                <div class="small text-danger mt-1">
+                                    Your income covers your bills over a month, so this is timing: too much is due before the next checks
+                                    come in@(a.BroughtOver > 0 ? ", even with the money brought over" : "").
+                                </div>
+                            }
+                            @if (a.Movable.Count > 0 && (a.SafeToSpend < 0 || a.HeldBack > 0))
+                            {
+                                <div class="small mt-2">
+                                    <div class="fw-semibold">
+                                        Could any of these wait?
+                                        <PageInfoPopover Title="Payments you can move"
+                                                         Content="These are payments you make yourself, so you choose the day. Paying one after your next payday (as long as it won't be late) leaves this money for what has to come out now. Auto-drafts and payments already sent aren't listed. To change a date, use the 📅 (Change date) button on the account's cash flow."
+                                                         HelpSlug="paycheck-plan-and-set-aside-account#when-a-check-comes-up-short" />
+                                    </div>
+                                    <ul class="mb-0 ps-3">
+                                        @foreach (var m in a.Movable)
+                                        {
+                                            <li>@m.Description.Replace("Bill: ", "").Replace("Debt Payment: ", "") <span class="text-muted">@m.Date.ToString("MMM d") · @m.Account</span> @((-m.Amount).ToString("C"))</li>
+                                        }
+                                    </ul>
+                                    <div class="text-muted">Payments you make yourself. Moving one past your next payday, if it won't be late, frees that much now.</div>
+                                </div>
+                            }
                         }
                     </div>
                 </div>
@@ -340,7 +385,9 @@ else
             <ul class="mb-0">
                 @if (p.Paychecks.Any(a => a.Paycheck.IsExtra))
                 {
-                    <li>Paid every two weeks? Two months a year have a third check. Planning on two keeps every month covered, and the extra ones can go straight to debt.</li>
+                    <li>Paid every two weeks? Two months a year have a third check. The plan counts on two a month, so every month is covered.
+                        Extra checks share their month's bills with the other checks unless you keep them free for debt or savings
+                        (an option on the <a href="/income">Income</a> page).</li>
                 }
                 @if (p.HasMortgage)
                 {
