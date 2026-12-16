@@ -218,9 +218,20 @@ else
                         }
                         @if (pay.IsFree)
                         {
-                            <div class="text-success fw-semibold mb-1">🎉 Extra check</div>
+                            <div class="text-success fw-semibold mb-1">@(pay.IsOneTime ? "🎉 Expected, not counted on" : "🎉 Extra check")</div>
                             <p class="small mb-2">
-                                The plan doesn't count on this one, so none of it is needed for bills.
+                                @if (pay.IsOneTime)
+                                {
+                                    <span>
+                                        It may not come, so the plan doesn't count on it: none of it goes to bills, and your other checks don't change.
+                                        Decide now what it's for. When it comes, clear it in cash flow and it's
+                                        part of your balance; if it doesn't, skip it.
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span>The plan doesn't count on this one, so none of it is needed for bills.</span>
+                                }
                                 @if (p.ExtraPrincipalTarget is { } target)
                                 {
                                     <span>
