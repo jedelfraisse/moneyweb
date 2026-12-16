@@ -68,6 +68,9 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **Pay one payment from another account.** No time to fill the set-aside account before a big bill? Press **↪** on
+  that payment in cash flow and pay it from checking, this time only. Later payments still come from the usual
+  account, and the plan adjusts. See [When a check can't cover it](/help/paycheck-plan-and-set-aside-account#when-a-check-cant-cover-it).
 - **Money brought over.** The plan counts what's already in your spending accounts. A check that can't carry its part
   alone (often while a set-aside account is building up) is covered by it instead of being shown short. See
   [Money brought over](/help/paycheck-plan-and-set-aside-account#money-brought-over).

@@ -82,6 +82,9 @@ the bills are due.
 
 - Your main account's cash flow shows **"Set aside for big bills"** on each payday, and the set-aside account shows the matching deposit and the bills paid from it.
 - When a transfer happens, **clear** it on either account. Both sides clear together, and **Undo** puts both back.
+- Each payday's transfer shows right under its check (↳). Sending it a few days later? Use 📅 or **Sent** to change the
+  day, anywhere before the next check comes in; both sides move together and it still counts as that check's. The
+  amount is the bills' share, so it changes when the bills do.
 - The dashboard's next-check card reminds you how much to move.
 
 ### Reserving in the same account
@@ -125,6 +128,13 @@ If even the whole check isn't enough, its card is flagged in red, for example "T
 will still be $500 short on Dec 15". It moves all it can. Make arrangements for the rest: move money from savings, ask
 the company to move the due date or split the payment, or arrange to pay part late.
 
+**Pay that one from checking instead.** If there's no time to fill the set-aside account before a bill is due, pay
+just that payment from another account. In the set-aside account's cash flow, press **↪** on the payment and choose
+the account. It moves there this time only and is marked "usually from …"; later payments still come from the
+set-aside account. The set-aside account stops catching up for it, the checks go back to moving their normal share
+(toward the next payment), and what's safe to spend in checking goes down by the payment. Changed your mind? Press
+**↪** on it again and choose its usual account.
+
 ### Starting with the next check
 
 Often a check you already have is holding the money for the next big bills. **Clear that check** in cash flow
@@ -166,6 +176,9 @@ If a statement shows an amount **past due**, enter it on the debt (late fees inc
   before extra payments on any other debt, even one with a higher rate.
 - **Paying it per check?** Lenders put payments toward the oldest amount due first, so anything above the regular
   payment catches you up. The form shows about when you'll be current; after that the extra goes to principal.
+- **A payment you missed:** edit the debt and set **Next Due Date** to the date you missed (for example Dec 1). Saving
+  adds that payment to cash flow as **overdue**, counted as owed now; submit, clear or skip it when it's paid. The
+  next one is still due next month.
 - **Can't catch up?** Call the lender before the next due date and ask about a payment arrangement.
 - Once you're caught up, clear the past-due amount on the debt.
 

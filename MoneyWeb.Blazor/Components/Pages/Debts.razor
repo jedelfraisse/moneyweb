@@ -1037,6 +1037,21 @@ else
                             <label class="form-label">Next Due Date</label>
                             <input type="date" class="form-control" @bind="_debtNextDueDate" @bind:format="yyyy-MM-dd" />
                             <div class="form-text text-muted">Day of month is saved from this date.</div>
+                            @if (DebtProjectionService.IsOwedPastPayment(_editingDebt, _debtNextDueDate, DateOnly.FromDateTime(DateTime.Today)) && !_perPaycheckOn)
+                            {
+                                <div class="form-text text-warning-emphasis">
+                                    @if (DebtPayAccountId() is { } overdueFrom)
+                                    {
+                                        <span>@_debtNextDueDate.ToString("MMM d") is past. Saving adds the @_debtNextDueDate.ToString("MMM d") payment as <strong>overdue</strong>
+                                        in @(_bankAccounts.FirstOrDefault(a => a.Id == overdueFrom)?.Name ?? "its account")'s cash flow, to submit, clear or skip later.
+                                        The next one is still due the @OrdinalDay(_debtNextDueDate.Day) of next month.</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@_debtNextDueDate.ToString("MMM d") is past. Choose a bank account below to add that payment as overdue.</span>
+                                    }
+                                </div>
+                            }
                         </div>
                     </div>
                     <div class="mb-3">
@@ -1859,6 +1874,14 @@ else
 
     private void CloseDebtModal() => _showDebtModal = false;
 
+    /// <summary>The account the debt in the form is paid from: its paycheck's, its own, or its group's.</summary>
+    private int? DebtPayAccountId() =>
+        PerPaycheckAccount()?.Id
+        ?? (int.TryParse(_debtBankIdStr, out var own) ? own : (int?)null)
+        ?? (int.TryParse(_groupIdStr, out var g) ? _groups.FirstOrDefault(x => x.Id == g)?.BankAccountId : null);
+
+    private static string OrdinalDay(int day) => day + (day % 100 is 11 or 12 or 13 ? "th" : (day % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+
     private async Task SaveDebt()
     {
         if (string.IsNullOrWhiteSpace(_editingDebt.Name)) { _debtError = "Name is required."; return; }
@@ -1902,6 +1925,12 @@ else
         if (_editingDebt.PastDueAmount is not > 0) _editingDebt.PastDueAmount = null;
         _editingDebt.UserId = _userId;
         _editingDebt.PaymentDayOfMonth = _debtNextDueDate != default ? _debtNextDueDate.Day : null;
+        // A due date in the past is a payment still owed: added as overdue once the debt is saved (see below).
+        var owedDate = _debtNextDueDate;
+        var owed = !_perPaycheckOn && DebtProjectionService.IsOwedPastPayment(_editingDebt, owedDate, DateOnly.FromDateTime(DateTime.Today));
+        var owedFrom = DebtPayAccountId();
+        var owedAmount = _editingDebt.TotalMonthlyPayment;
+        var owedName = _editingDebt.Name;
 
         // Auto-assign sort order for new debts
         if (_editingDebt.Id == 0 && _editingDebt.GroupId.HasValue)
@@ -1968,6 +1997,20 @@ else
             await DebtProjectionSvc.PushGroupAsync(newGroupId.Value, _userId);
         else
             await DebtProjectionSvc.PushDebtAsync(savedId, _userId);
+
+        // The past payment still owed, unless it's already in cash flow.
+        if (owed && owedFrom is { } owedAccount && owedAmount > 0
+            && !(await CashFlowRepo.GetForSourceAsync(savedId, _userId, TransactionCategory.DebtPayment))
+                .Any(t => t.IsProjected && !t.IsExtraPayment && t.TransactionDate == owedDate))
+        {
+            await DebtProjectionSvc.SchedulePaymentAsync(new CashFlowTransaction
+            {
+                BankAccountId = owedAccount, UserId = _userId, TransactionDate = owedDate, Amount = -owedAmount,
+                Description = $"Debt Payment: {owedName}", Category = TransactionCategory.DebtPayment, ReferenceId = savedId,
+                IsProjected = true, IsManualOverride = true
+            });
+            await LoadAsync();
+        }
 
         // Bills charged to this card are paid off on its due date from its account — both may have changed.
         foreach (var bill in (await BillRepo.GetAllAsync(_userId, activeOnly: false)).Where(b => b.DebtId == savedId))
