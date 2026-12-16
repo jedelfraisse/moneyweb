@@ -33,6 +33,12 @@ public class CashFlowUndoSnapshot
     public DateOnly? IncomeNextPayBefore { get; set; }
     public DateOnly? IncomeNextPayAfter { get; set; }
 
+    // One-time income: clearing records when it came in, skipping sets it inactive.
+    public bool OnceIncomeHandled { get; set; }
+    public DateOnly? OnceReceivedOnBefore { get; set; }
+    public decimal? OnceReceivedAmountBefore { get; set; }
+    public bool OnceActiveBefore { get; set; }
+
     // Debt payment cleared: last payment date moves on (regular payment) and/or the balance drops (extra principal).
     public bool DebtPaymentCleared { get; set; }
     public DateOnly? DebtLastPaymentBefore { get; set; }
