@@ -264,7 +264,8 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
             t.UserId, t.BankAccountId, t.TransactionDate, t.Description,
             t.Amount, Category = (int)t.Category, t.ReferenceId, t.BillOccurrenceId, t.IsAutoDraft, t.IsSubmitted,
             t.IsExtraPayment,
-            ExtraPaymentKind = t.IsExtraPayment ? (int?)(t.ExtraPaymentKind ?? Models.ExtraPaymentKind.Principal) : null
+            ExtraPaymentKind = t.IsExtraPayment && t.Category == TransactionCategory.DebtPayment
+                ? (int?)(t.ExtraPaymentKind ?? Models.ExtraPaymentKind.Principal) : null
         });
     }
 

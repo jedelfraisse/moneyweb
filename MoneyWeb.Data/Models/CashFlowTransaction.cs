@@ -16,7 +16,11 @@ public class CashFlowTransaction
     public bool IsSubmitted { get; set; }           // user notified vendor; awaiting clearance
     public bool IsManualOverride { get; set; }      // user customised this date — skip on auto-regen
     public bool IsAutoDraft { get; set; }           // vendor pulls automatically; date is fixed
-    public bool IsExtraPayment { get; set; }        // debt payment on top of the monthly one, not in place of it
+    public bool IsExtraPayment { get; set; }        // debt payment on top of the monthly one, not in place of it; for income, a one-off check
+    /// <summary>A one-off check from an income source (a bonus, a reimbursement): on top of its paychecks, not one of
+    /// them. Stored as <see cref="IsExtraPayment"/> on an Income entry, kept by hand (<see cref="IsManualOverride"/>) so
+    /// rebuilding the income's paydays leaves it. Not counted on until it's cleared.</summary>
+    public bool IsOneOffCheck => Category == TransactionCategory.Income && IsExtraPayment;
     public ExtraPaymentKind? ExtraPaymentKind { get; set; } // what an extra payment goes toward (principal, escrow, other)
     public PayoffStrategy? GeneratedByStrategy { get; set; }
     /// <summary>Paid from this account this time only: the account the payment usually comes from. Null when it's in

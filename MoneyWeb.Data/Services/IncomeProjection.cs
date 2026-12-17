@@ -10,7 +10,6 @@ public static class IncomeProjection
     {
         var result = new List<CashFlowTransaction>();
         if (income.BankAccountId is not int accountId) return result;
-        if (income.IsOnce && (income.ReceivedOn is not null || !income.IsActive)) return result;   // came in, or won't
         var cutoff = today.AddMonths(horizonMonths);
         var probe = new Income { NextPaymentDate = income.NextPaymentDate, Frequency = income.Frequency };
         for (var guard = 0; probe.NextPaymentDate <= cutoff && guard < 600; guard++)

@@ -17,7 +17,7 @@ and going out. Cash flow looks forward, not back. Mark items cleared or skipped 
 Record an account's interest rate (APY) to see the interest it earns, and set a **Keep at least** amount to be warned
 before the balance would dip under it.
 
-**[Income](/income).** Add each income source and how often it pays: paychecks, side work, a yearly bonus, or a one-time bonus that may not come. Leave
+**[Income](/income).** Add each income source and how often it pays: paychecks, side work, even a yearly bonus, plus one-off checks like a bonus or a reimbursement. Leave
 out income you don't want to count on; it still shows in cash flow.
 
 **[Plan](/plan).** Split your bills, debts and savings between your income sources, so every check has a job and you
@@ -52,6 +52,8 @@ These are on the list. Plans can change, and there are no dates yet.
 - **Plan a check ahead of time.** Say what a check is for before it comes, in amounts: from a one-time bonus, say,
   $1,000 to a credit card and $500 to a savings fund, and the same for regular paychecks. Its card shows them, and cash
   flow gets them as payments on the day it comes.
+- **Posting a check in steps,** once MoneyWeb keeps tax information: first it's posted to the account, then you enter
+  what the check stub says (taxes withheld and the like), then you see the set-aside transfers it makes, if any.
 - **Bank account history.** Keep cleared transactions as a record, and download them.
 - **Bring in your bank's transactions,** by importing a file from your bank and later by connecting the bank directly,
   so entries that went through clear themselves.
@@ -71,9 +73,9 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
-- **One-time income.** A bonus you know is coming but that isn't guaranteed: add it on **[Income](/income)** as **One
-  time**. The plan doesn't count on it, but shows it on its own card with no bills, so you can plan now what it's for.
-  Clear it when it comes and it's part of your balance; skip it if it doesn't.
+- **One-off checks.** A bonus or reimbursement you know is coming: press **One-off check** on its income source on
+  **[Income](/income)**. The plan doesn't count on it, but shows it on its own card with no bills, so you can plan now
+  what it's for. Clear it when it posts and it's part of your balance; skip it if it doesn't come.
 - **Pay one payment from another account.** No time to fill the set-aside account before a big bill? Press **↪** on
   that payment in cash flow and pay it from checking, this time only. Later payments still come from the usual
   account, and the plan adjusts. See [When a check can't cover it](/help/paycheck-plan-and-set-aside-account#when-a-check-cant-cover-it).

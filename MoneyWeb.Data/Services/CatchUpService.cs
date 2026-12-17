@@ -157,7 +157,7 @@ public class CatchUpService(
 
         // 4. Income whose next pay date is before the cutoff → rolled forward to the first payday on/after it.
         var incomes = (await incomeRepo.GetAllAsync(userId, activeOnly: true)).ToList();
-        foreach (var income in incomes.Where(i => i.NextPaymentDate < cutoff && !i.IsOnce))   // a one-time income has no next payday
+        foreach (var income in incomes.Where(i => i.NextPaymentDate < cutoff))
         {
             var from = income.NextPaymentDate;
             var probe = new Income { NextPaymentDate = from, Frequency = income.Frequency };
@@ -215,7 +215,6 @@ public class CatchUpService(
                      .Where(t => t.IsProjected && !t.IsManualOverride && !t.IsSubmitted && t.TransactionDate >= today))
             await cfRepo.DeleteAsync(t.Id, userId);
 
-        if (income.IsOnce && income.ReceivedOn is not null) return;   // it came in: nothing more to expect
         var end = DateOnly.FromDateTime(DateTime.Today.AddMonths(horizonMonths));
         var rows = new List<CashFlowTransaction>();
         var probe = new Income { NextPaymentDate = income.NextPaymentDate, Frequency = income.Frequency };
