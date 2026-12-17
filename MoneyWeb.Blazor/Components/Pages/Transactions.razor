@@ -9,6 +9,7 @@
 @inject IBankAccountRepository AccountRepo
 @inject ICashFlowRepository CashFlowRepo
 @inject IIncomeRepository IncomeRepo
+@inject IDebtRepository DebtRepo
 @inject IBillRepository BillRepo
 @inject IDebtProjectionService DebtProjectionSvc
 @inject IPaycheckPlanService PlanSvc
@@ -304,8 +305,7 @@ else
                                     @t.TransactionDate.ToString("MMM d, yyyy")
                                 </td>
                                 <td>
-                                    @if (t.Category == TransactionCategory.SetAsideTransfer && t.Amount < 0 && t.ReferenceId is { } fromIncome
-                                         && _paydays.Contains((fromIncome, t.TransactionDate)))
+                                    @if (_underPaycheck.Contains(t.Id))
                                     {
                                         <span class="text-muted me-1" title="From the paycheck above">↳</span>
                                     }
@@ -601,7 +601,7 @@ else
     private int? _changingDateId;
     private DateOnly _editDate;
     private string? _rowError;   // why the date in the open editor can't be used
-    private HashSet<(int IncomeId, DateOnly Date)> _paydays = [];   // paychecks shown, to mark their transfers
+    private HashSet<int> _underPaycheck = [];   // money out shown right under the paycheck it comes from
     private decimal _editAmount;   // positive; the entry keeps its sign
 
     // Paying one payment from another account: the accounts it can come from, and the payment being moved.
@@ -700,9 +700,13 @@ else
         var today = DateOnly.FromDateTime(DateTime.Today);
         var from = today.AddYears(-WindowYearsBack);
         var to = today.AddMonths(60);
-        var raw = (await CashFlowRepo.GetForAccountAsync(_bankAccountId, _userId, from, to))
-            .InDayOrder()
-            .ToList();
+        // Debts paid per paycheck, so each payment sits under its paycheck.
+        var perPaycheckDebts = (await DebtRepo.GetAllAsync(_userId))
+            .Where(d => d.PaysPerPaycheck).ToDictionary(d => d.Id, d => d.PerPaycheckIncomeId!.Value);
+        var ordered = (await CashFlowRepo.GetForAccountAsync(_bankAccountId, _userId, from, to))
+            .InDayGroups(perPaycheckDebts);
+        var raw = ordered.Select(e => e.Tx).ToList();
+        _underPaycheck = ordered.Where(e => e.UnderPaycheck).Select(e => e.Tx.Id).ToHashSet();
 
         _stale = (await CashFlowRepo.GetForAccountBeforeAsync(_bankAccountId, _userId, from))
             .OrderBy(t => t.TransactionDate).ThenBy(t => t.Id)
@@ -719,7 +723,8 @@ else
         {
             BankAccountId = _bankAccountId, TransactionDate = e.Date, Description = e.Description, Amount = 0
         }, Kind: ReserveKind, Change: e.Amount));
-        var combined = raw.Select(t => (Tx: t, Kind: t.Amount >= 0 ? 0 : OutKind + CashFlowOrder.Rank(t), Change: _reserve?.Releases(t) == true ? t.Amount : 0m))
+        // raw is already in day order (OrderBy below is stable): paychecks with what they pay keep the lead, then reserves.
+        var combined = ordered.Select(e => (Tx: e.Tx, Kind: e.LeadsDay ? 0 : OutKind, Change: _reserve?.Releases(e.Tx) == true ? e.Tx.Amount : 0m))
             .Concat(reserveRows)
             .Concat(interest.Select(t => (Tx: t, Kind: InterestKind, Change: 0m)))
             .OrderBy(x => x.Tx.TransactionDate).ThenBy(x => x.Kind)
@@ -747,15 +752,13 @@ else
         _dip = AccountMinimum.FindDip(_account, raw, today, today.AddMonths(ChartMonths));
         _beforeThisMonth = raw.Count(t => t.IsProjected && t.TransactionDate < _thisMonth) + _stale.Count;
         _days = DailyBalances.Build(_account.CurrentBalance, raw.Concat(interest), today, today.AddMonths(ChartMonths));
-        _paydays = raw.Where(t => t.Category == TransactionCategory.Income && t.ReferenceId.HasValue)
-            .Select(t => (t.ReferenceId!.Value, t.TransactionDate)).ToHashSet();
         _changingDateId = null;
         _submittingId = null;
         _rowError = null;
         _loading = false;
     }
 
-    // Row order within a day: money in (0), reserves, money out by CashFlowOrder.Rank, interest.
+    // Row order within a day: money in with what each paycheck pays (0), reserves, other money out, interest.
     private const int ReserveKind = 1, OutKind = 2, InterestKind = 10;
 
     private string AccountName(int id) => _accountNames.GetValueOrDefault(id, "another account");
