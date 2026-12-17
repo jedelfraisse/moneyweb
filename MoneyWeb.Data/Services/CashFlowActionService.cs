@@ -44,24 +44,8 @@ public class CashFlowActionService(
 
         // Income: whether cleared or skipped, this occurrence is resolved — advance NextPaymentDate to the period after
         // the occurrence actually being handled (tx.TransactionDate), not whatever NextPaymentDate holds.
-        // A one-time income has no next payday: clearing it records that it came in (the plan then spreads it over the
-        // month's checks), skipping it means it didn't come, so it's set inactive.
-        if (tx.Category == TransactionCategory.Income && tx.ReferenceId is { } onceId
-            && await incomeRepo.GetByIdAsync(onceId, userId) is { IsOnce: true } once)
-        {
-            snap.OnceIncomeHandled = true;
-            snap.OnceReceivedOnBefore = once.ReceivedOn;
-            snap.OnceReceivedAmountBefore = once.ReceivedAmount;
-            snap.OnceActiveBefore = once.IsActive;
-            if (clearing)
-            {
-                once.ReceivedOn = tx.TransactionDate;
-                once.ReceivedAmount = tx.Amount;
-            }
-            else once.IsActive = false;
-            await incomeRepo.UpdateAsync(once);
-        }
-        else if (tx.Category == TransactionCategory.Income && tx.ReferenceId is { } incomeId
+        // A one-off check (a bonus, a reimbursement) comes on top of the income's paychecks: its next payday stays.
+        if (tx.Category == TransactionCategory.Income && !tx.IsOneOffCheck && tx.ReferenceId is { } incomeId
             && await incomeRepo.GetByIdAsync(incomeId, userId) is { } income)
         {
             snap.IncomeNextPayBefore = income.NextPaymentDate;
@@ -157,14 +141,6 @@ public class CashFlowActionService(
                     if (tx.BillOccurrenceId == before.Id) tx.BillOccurrenceId = newId;
                 }
             }
-        }
-
-        if (snap.OnceIncomeHandled && tx.ReferenceId is { } onceId && await incomeRepo.GetByIdAsync(onceId, userId) is { } once)
-        {
-            once.ReceivedOn = snap.OnceReceivedOnBefore;
-            once.ReceivedAmount = snap.OnceReceivedAmountBefore;
-            once.IsActive = snap.OnceActiveBefore;
-            await incomeRepo.UpdateAsync(once);
         }
 
         if (snap.IncomeNextPayBefore is { } nextBefore && snap.IncomeNextPayAfter is { } nextAfter && tx.ReferenceId is { } incomeId)

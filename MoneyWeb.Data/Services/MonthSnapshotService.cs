@@ -331,18 +331,6 @@ public class MonthSnapshotService(
         {
             var created = DateOnly.FromDateTime(income.CreatedAt);
 
-            if (income.IsOnce)
-            {
-                // One date only: received when it came in, otherwise still expected (or late) on its date.
-                if (income.ReceivedOn is { } got && got >= monthStart && got <= monthEnd)
-                    items.Add(new MonthItem(MonthItemKind.Income, income.Name, got, income.ReceivedAmount ?? income.EstimatedAmount,
-                        MonthItemStatus.Received, IsEstimate: false, SourceId: income.Id));
-                else if (income.ReceivedOn is null && income.NextPaymentDate >= monthStart && income.NextPaymentDate <= monthEnd)
-                    items.Add(new MonthItem(MonthItemKind.Income, income.Name, income.NextPaymentDate, income.EstimatedAmount,
-                        income.NextPaymentDate < today ? MonthItemStatus.Late : MonthItemStatus.Expected, IsEstimate: true, SourceId: income.Id));
-                continue;
-            }
-
             // Clearing (or skipping) a paycheck advances NextPaymentDate, so pay dates before it were handled.
             for (var d = Step(income.Frequency, income.NextPaymentDate, back: true); d >= monthStart && d >= created; d = Step(income.Frequency, d, back: true))
             {
@@ -373,7 +361,6 @@ public class MonthSnapshotService(
             : (d.Day < 15 ? new DateOnly(d.Year, d.Month, 15)
                : new DateOnly(d.AddMonths(1).Year, d.AddMonths(1).Month, 1)),
         IncomeFrequency.Yearly      => d.AddYears(back ? -1 : 1),
-        IncomeFrequency.Once        => back ? DateOnly.MinValue : DateOnly.MaxValue,
         _                          => d.AddMonths(back ? -1 : 1)
     };
 }

@@ -16,13 +16,8 @@ public enum IncomeFrequency
     /// <summary>Once a year, e.g. a bonus. The plan treats it like an extra paycheck: the plan doesn't count on it
     /// monthly, but in its month it shares the bills with the other checks (or stays free, see
     /// <see cref="Income.ExtraChecksShareBills"/>).</summary>
-    Yearly = 4,
-    /// <summary>Once, on a known date, and maybe not at all, e.g. a bonus that isn't guaranteed. The plan doesn't count
-    /// on it. When it comes in (cleared in cash flow, see <see cref="Income.ReceivedOn"/>), the plan suggests spreading
-    /// it over the rest of that month's checks (<see cref="Income.ExtraChecksShareBills"/>). Skipped: it didn't come,
-    /// and the income is set inactive. It's an Income, not a cash-flow entry, on purpose: if MoneyWeb ever tracks income
-    /// tax, a bonus is part of the year's income like any paycheck.</summary>
-    Once = 5
+    Yearly = 4
+    // 5 was "One time" (briefly, Dec 2026): replaced by one-off checks from an income (see CashFlowTransaction.IsOneOffCheck).
 }
 
 public class Income
@@ -45,10 +40,6 @@ public class Income
     /// month's other checks, like a regular one, so each check that month carries less. Off: it carries no bills and
     /// is all free for debt, savings or a buffer.</summary>
     public bool ExtraChecksShareBills { get; set; } = true;
-    /// <summary>A one-time income (<see cref="IncomeFrequency.Once"/>): the day it came in, when it has.</summary>
-    public DateOnly? ReceivedOn { get; set; }
-    /// <summary>A one-time income: how much came in (the cleared amount).</summary>
-    public decimal? ReceivedAmount { get; set; }
     public string? OwnerDisplayName { get; set; }
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -57,13 +48,7 @@ public class Income
     // Navigation (populated by join queries)
     public BankAccount? BankAccount { get; set; }
 
-    public bool IsOnce => Frequency == IncomeFrequency.Once;
-
-    /// <summary>A one-time income that hasn't come in yet.</summary>
-    public bool IsExpectedOnce => IsOnce && ReceivedOn is null;
-
-    /// <summary>Advances NextPaymentDate by one period based on Frequency. A one-time income has no next one:
-    /// <see cref="DateOnly.MaxValue"/>, which ends any loop over paydays.</summary>
+    /// <summary>Advances NextPaymentDate by one period based on Frequency.</summary>
     public DateOnly AdvancePaymentDate()
     {
         return Frequency switch
@@ -73,7 +58,6 @@ public class Income
             IncomeFrequency.SemiMonthly => AdvanceSemiMonthly(),
             IncomeFrequency.Monthly     => NextPaymentDate.AddMonths(1),
             IncomeFrequency.Yearly      => NextPaymentDate.AddYears(1),
-            IncomeFrequency.Once        => DateOnly.MaxValue,
             _                          => NextPaymentDate.AddMonths(1)
         };
     }

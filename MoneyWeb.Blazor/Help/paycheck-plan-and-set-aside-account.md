@@ -31,11 +31,11 @@ extra check **shares the month's bills** like a regular check: the bills are spr
 so each one carries a little less and has more left for savings, a sinking fund or extra debt payments. A yearly
 bonus works the same way in the month it comes.
 
-**A bonus that may not come.** Add it ahead of time on **[Income](/income)** with frequency **One time (e.g. a bonus
-that may not come)**, its amount and the day you expect it. The plan never counts on it: it gets its own card on that
-day with none of the bills, and your other checks stay as they are, so you can decide now what it's for. When it comes,
-clear it in cash flow (or tick ✓ on the Income page). From then on it's part of your balance, which the plan already
-counts. If it doesn't come, skip it in cash flow.
+**A one-off check.** A bonus, a reimbursement or any other check outside a source's usual paydays: on
+**[Income](/income)**, press **One-off check** on the source it comes from, and give its amount, day and account. No new
+income source is needed. The plan never counts on it: it gets its own card on that day with none of the bills, and your
+other checks stay as they are, so you can decide now what it's for. When it posts, clear it in cash flow; from then on
+it's part of your balance, which the plan already counts. If it doesn't come, skip it.
 
 Rather keep extra checks out of the bills? On **[Income](/income)**, edit the income and untick **Extra checks share
 their month's bills**. Then an extra check carries nothing, and the plan suggests where it could go: extra principal

@@ -56,6 +56,14 @@ else
                         {
                             <span class="badge bg-secondary ms-1">Inactive</span>
                         }
+                        @foreach (var check in _oneOffs.Where(c => c.ReferenceId == income.Id))
+                        {
+                            <div class="small text-success-emphasis">
+                                One-off: @check.Description, @check.Amount.ToString("C") on @check.TransactionDate.ToString("MMM d")
+                                <button class="btn btn-link btn-sm p-0 ms-1 text-muted" title="Take this check off (it won't come)"
+                                        @onclick="() => RemoveOneOffAsync(check)">×</button>
+                            </div>
+                        }
                         else if (!income.IncludeInPlan)
                         {
                             <span class="badge bg-light text-dark border ms-1" title="Not counted on by the income plan below">Not in plan</span>
@@ -70,37 +78,28 @@ else
                             // Red only when a payday has passed without being confirmed; bold for one coming this week.
                             var daysUntil = income.NextPaymentDate.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
                         }
-                        @if (income.ReceivedOn is { } cameIn)
-                        {
-                            <span class="small text-success" title="A one-time income that came in">Came in @cameIn.ToString("MMM d, yyyy")</span>
-                        }
-                        else
-                        {
                         <span class="@(daysUntil < 0 ? "text-danger fw-semibold" : daysUntil <= 7 ? "fw-semibold" : "")"
                               title="@(daysUntil < 0 ? "This payday has passed but hasn't been confirmed as received" : "")">
                             @income.NextPaymentDate.ToString("MMM d, yyyy")
                         </span>
-                        }
-                        @if (income.ReceivedOn is null && income.IsActive && daysUntil < 0)
+                        @if (income.IsActive && daysUntil < 0)
                         {
                             <span class="small text-danger">(@(-daysUntil) day@(daysUntil == -1 ? "" : "s") ago)</span>
                         }
-                        else if (income.ReceivedOn is null && income.IsActive && daysUntil <= 7)
+                        else if (income.IsActive && daysUntil <= 7)
                         {
                             <span class="small text-muted">(@(daysUntil == 0 ? "today" : daysUntil == 1 ? "tomorrow" : $"in {daysUntil} days"))</span>
                         }
-                        @if (income.ReceivedOn is null)
-                        {
-                        <button class="btn btn-sm btn-outline-success ms-1 px-1 py-0"
-                                title="@(income.IsOnce ? "Confirm it came in" : "Confirm received – advance to next period")"
+                        <button class="btn btn-sm btn-outline-success ms-1 px-1 py-0" title="Confirm received – advance to next period"
                                 @onclick="() => ConfirmReceived(income)">✓</button>
-                        }
                     </td>
                     <td class="text-end text-nowrap">
                         @if (income.BankAccountId.HasValue)
                         {
                             <a class="btn btn-sm btn-link p-0 me-1 text-muted" href="/transactions/@Sqids.Encode(income.BankAccountId!.Value)">View →</a>
                         }
+                        <button class="btn btn-sm btn-outline-primary me-1" title="A check from this source outside its usual paydays: a bonus, a reimbursement"
+                                @onclick="() => OpenOneOff(income)">One-off check</button>
                         <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => OpenEditIncome(income)">Edit</button>
                         <button class="btn btn-sm btn-outline-danger" @onclick="() => _deleteTarget = income">Delete</button>
                     </td>
@@ -206,11 +205,10 @@ else
                                 <option value="@IncomeFrequency.SemiMonthly">Semi-monthly (1st &amp; 15th)</option>
                                 <option value="@IncomeFrequency.Monthly">Monthly</option>
                                 <option value="@IncomeFrequency.Yearly">Yearly (e.g. a bonus)</option>
-                                <option value="@IncomeFrequency.Once">One time (e.g. a bonus that may not come)</option>
                             </select>
                         </div>
                         <div class="col">
-                            <label class="form-label">@(_editing.Frequency == IncomeFrequency.Once ? "Expected on" : "Next Payment Date")</label>
+                            <label class="form-label">Next Payment Date</label>
                             <input class="form-control" type="date"
                                    value="@_editing.NextPaymentDate.ToString("yyyy-MM-dd")"
                                    @onchange="e => { if (DateOnly.TryParse(e.Value?.ToString(), out var d)) _editing.NextPaymentDate = d; }" />
@@ -244,9 +242,7 @@ else
                         <label class="form-check-label" for="chkInPlan">
                             Include in the income plan
                             <span class="text-muted small d-block">
-                                @(_editing.Frequency == IncomeFrequency.Once
-                                    ? "One-time income is never counted on: in the plan it gets its own card, with no bills, so you can decide now what it's for. Turn off to leave it out of the plan. It still shows in cash flow."
-                                    : "Turn off for income you don't want to count on, like a side gig or irregular bonuses. It still shows in cash flow.")
+                                Turn off for income you don't want to count on, like a side gig or irregular bonuses. It still shows in cash flow.
                             </span>
                         </label>
                     </div>
@@ -279,6 +275,66 @@ else
 }
 
 @* ── Delete Confirm ── *@
+@if (_oneOffFor is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background:rgba(0,0,0,.4)">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">One-off check from @_oneOffFor.Name</h5>
+                    <button type="button" class="btn-close" @onclick="() => _oneOffFor = null"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">
+                        A check outside this source's usual paydays: a bonus, a reimbursement. It goes in cash flow on its day.
+                        The plan doesn't count on it: it gets its own card with no bills, so you can decide now what it's for.
+                        When it posts, clear it in cash flow; if it doesn't come, skip it.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label">What is it?</label>
+                        <input class="form-control" list="oneOffKinds" @bind="_oneOffWhat" placeholder="Bonus" />
+                        <datalist id="oneOffKinds">
+                            <option value="Bonus"></option>
+                            <option value="Reimbursement"></option>
+                            <option value="Commission"></option>
+                            <option value="Back pay"></option>
+                        </datalist>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col">
+                            <label class="form-label">Amount</label>
+                            <input class="form-control" type="number" step="0.01" min="0" @bind="_oneOffAmount" />
+                        </div>
+                        <div class="col">
+                            <label class="form-label">Date</label>
+                            <input class="form-control" type="date" value="@_oneOffDate.ToString("yyyy-MM-dd")"
+                                   @onchange="e => { if (DateOnly.TryParse(e.Value?.ToString(), out var d)) _oneOffDate = d; }" />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Into account</label>
+                        <select class="form-select" value="@_oneOffAccountStr" @onchange="e => _oneOffAccountStr = e.Value?.ToString() ?? string.Empty">
+                            <option value="">— Choose —</option>
+                            @foreach (var acct in _bankAccounts)
+                            {
+                                <option value="@acct.Id">@acct.Name (@acct.AccountType)</option>
+                            }
+                        </select>
+                    </div>
+                    @if (_oneOffError is not null)
+                    {
+                        <div class="alert alert-danger">@_oneOffError</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="() => _oneOffFor = null">Cancel</button>
+                    <button class="btn btn-primary" @onclick="SaveOneOffAsync">Add check</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @if (_deleteTarget is not null)
 {
     <div class="modal fade show d-block" tabindex="-1" style="background:rgba(0,0,0,.4)">
@@ -311,6 +367,15 @@ else
     private string? _error;
     private IncomeModel? _deleteTarget;
 
+    // One-off checks: a bonus or reimbursement from an income source, outside its paydays.
+    private List<CashFlowTransaction> _oneOffs = [];
+    private IncomeModel? _oneOffFor;
+    private string _oneOffWhat = "Bonus";
+    private decimal _oneOffAmount;
+    private DateOnly _oneOffDate;
+    private string _oneOffAccountStr = string.Empty;
+    private string? _oneOffError;
+
     protected override async Task OnInitializedAsync()
     {
         var user = await CurrentUserService.GetCurrentUserAsync();
@@ -325,7 +390,41 @@ else
         _bankAccounts = (await AccountRepo.GetAllAsync(_userId)).ToList();
         _incomes = (await IncomeRepo.GetAllAsync(_userId, activeOnly: false)).ToList();
         _sharedIncomes = (await IncomeRepo.GetSharedWithMeAsync(_userId)).ToList();
+        _oneOffs = (await CashFlowRepo.GetProjectedForCategoryAsync(_userId, TransactionCategory.Income)).Where(t => t.IsOneOffCheck).ToList();
         _loading = false;
+    }
+
+    private void OpenOneOff(IncomeModel income)
+    {
+        _oneOffFor = income;
+        _oneOffWhat = "Bonus";
+        _oneOffAmount = 0;
+        _oneOffDate = DateOnly.FromDateTime(DateTime.Today);
+        _oneOffAccountStr = income.BankAccountId?.ToString() ?? string.Empty;
+        _oneOffError = null;
+    }
+
+    private async Task SaveOneOffAsync()
+    {
+        if (_oneOffFor is null) return;
+        if (_oneOffAmount <= 0) { _oneOffError = "Enter the check's amount."; return; }
+        if (!int.TryParse(_oneOffAccountStr, out var accountId)) { _oneOffError = "Choose the account it goes into."; return; }
+        var what = string.IsNullOrWhiteSpace(_oneOffWhat) ? "One-off check" : _oneOffWhat.Trim();
+        // Kept by hand (so rebuilding the income's paydays leaves it) and marked extra: on top of the paychecks.
+        await CashFlowRepo.InsertScheduledPaymentAsync(new CashFlowTransaction
+        {
+            UserId = _userId, BankAccountId = accountId, TransactionDate = _oneOffDate,
+            Description = $"{what} from {_oneOffFor.Name}", Amount = _oneOffAmount,
+            Category = TransactionCategory.Income, ReferenceId = _oneOffFor.Id, IsExtraPayment = true
+        });
+        _oneOffFor = null;
+        await LoadAsync();
+    }
+
+    private async Task RemoveOneOffAsync(CashFlowTransaction check)
+    {
+        await CashFlowRepo.DeleteAsync(check.Id, _userId);
+        await LoadAsync();
     }
 
     private void OpenAddIncome()
@@ -350,7 +449,6 @@ else
             IncomeType = i.IncomeType, IsVariable = i.IsVariable,
             EstimatedAmount = i.EstimatedAmount, Frequency = i.Frequency,
             NextPaymentDate = i.NextPaymentDate, IsActive = i.IsActive, IncludeInPlan = i.IncludeInPlan, ExtraChecksShareBills = i.ExtraChecksShareBills,
-            ReceivedOn = i.ReceivedOn, ReceivedAmount = i.ReceivedAmount,
             Notes = i.Notes
         };
         _bankIdStr = i.BankAccountId.HasValue ? i.BankAccountId.Value.ToString() : string.Empty;
@@ -400,14 +498,7 @@ else
 
     private async Task ConfirmReceived(IncomeModel income)
     {
-        if (income.IsOnce)
-        {
-            // A one-time income has no next payday: it came in, so it's no longer expected.
-            income.ReceivedOn = income.NextPaymentDate;
-            income.ReceivedAmount = income.EstimatedAmount;
-            await IncomeRepo.UpdateAsync(income);
-        }
-        else await IncomeRepo.AdvanceNextPaymentAsync(income.Id, _userId);
+        await IncomeRepo.AdvanceNextPaymentAsync(income.Id, _userId);
         await LoadAsync();
         // Re-push projections now that the next payment date has advanced
         var updated = _incomes.FirstOrDefault(i => i.Id == income.Id);
@@ -447,7 +538,6 @@ else
         IncomeFrequency.SemiMonthly => income.EstimatedAmount * 2m,
         IncomeFrequency.Monthly     => income.EstimatedAmount,
         IncomeFrequency.Yearly      => income.EstimatedAmount / 12m,
-        IncomeFrequency.Once        => 0,   // not a monthly income
         _                           => income.EstimatedAmount
     };
 
@@ -458,7 +548,6 @@ else
         IncomeFrequency.SemiMonthly => "Semi-monthly",
         IncomeFrequency.Monthly     => "Monthly",
         IncomeFrequency.Yearly      => "Yearly",
-        IncomeFrequency.Once        => "One time",
         _                           => f.ToString()
     };
 }

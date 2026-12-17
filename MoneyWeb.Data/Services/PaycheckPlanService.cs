@@ -25,9 +25,9 @@ public record Obligation(ObligationKind Kind, int SourceId, string Name, decimal
 /// <param name="IncomeId">The income it comes from (0 when built by hand).</param>
 /// <param name="BankAccountId">The account it lands in.</param>
 /// <param name="ExtraSharesBills">An extra check that splits its month's bills like a regular one.</param>
-/// <param name="IsOneTime">A one-time income that may not come (<see cref="IncomeFrequency.Once"/>), still expected: it's
-/// free (no bills), and nothing else in the plan counts on it: other checks' cash checks, pay windows and the money
-/// brought over leave it out.</param>
+/// <param name="IsOneTime">A one-off check from an income (a bonus, a reimbursement; <see cref="CashFlowTransaction.IsOneOffCheck"/>)
+/// that hasn't come in yet: free (no bills), and nothing else in the plan counts on it: other checks' cash checks, pay
+/// windows and the money brought over leave it out. Once it's cleared it's part of the balance.</param>
 public record Paycheck(DateOnly Date, string IncomeName, decimal Amount, bool IsExtra, int IncomeId = 0, int? BankAccountId = null,
     bool ExtraSharesBills = false, bool IsOneTime = false)
 {
@@ -76,7 +76,6 @@ public sealed class IncomeBasis(IEnumerable<Income> incomes)
                 return firstPayday > last.DayNumber ? 0 : (last.DayNumber - firstPayday) / step + 1;
             case IncomeFrequency.SemiMonthly: return 2;
             case IncomeFrequency.Yearly: return i.NextPaymentDate.Month == month ? 1 : 0;
-            case IncomeFrequency.Once: return 0;   // never a paycheck the plan counts on
             default: return 1;
         }
     }
@@ -294,10 +293,7 @@ public class PaycheckPlanService(
     private async Task<PlanInputs> PrepareAsync(int userId, DateOnly today)
     {
         var allIncomes = (await incomeRepo.GetAllAsync(userId, activeOnly: true)).ToList();
-        // A one-time income (a bonus that may not come) is never counted on. While it's expected it gets its own card,
-        // carrying no bills, so the user can decide now what it will go to; once it has come in it's part of the
-        // balance, which the plan already counts.
-        var incomes = allIncomes.Where(i => i.IncludeInPlan && (!i.IsOnce || i.IsExpectedOnce)).ToList();
+        var incomes = allIncomes.Where(i => i.IncludeInPlan).ToList();
         var debts = (await debtRepo.GetAllAsync(userId, activeOnly: true)).ToList();
         var accounts = (await accountRepo.GetAllAsync(userId)).ToList();
         var setAsideIds = SetAsideAccountIds(accounts);
@@ -307,7 +303,7 @@ public class PaycheckPlanService(
             await groupRepo.GetAllAsync(userId),
             await fundRepo.GetAllAsync(userId, activeOnly: true),
             new HashSet<int>([.. setAsideIds, .. reserveIds]), await incomeRepo.GetPaidFromAsync(userId), allIncomes);
-        return new PlanInputs(incomes, allIncomes.Where(i => !i.IncludeInPlan || i.IsOnce).Select(i => i.Id).ToHashSet(), debts, accounts,
+        return new PlanInputs(incomes, allIncomes.Where(i => !i.IncludeInPlan).Select(i => i.Id).ToHashSet(), debts, accounts,
             setAsideIds, reserveIds, obligations, PlannedMonthlyIncome(incomes));
     }
 
@@ -353,7 +349,12 @@ public class PaycheckPlanService(
     {
         var inputs = await PrepareAsync(userId, today);
         var (incomes, excludedIncomeIds, debts, accounts, setAsideIds, reserveIds, obligations, planned) = inputs;
-        var paychecks = Paychecks(incomes, today, today.AddDays(HorizonDays));
+        // One-off checks still to come (a bonus, a reimbursement) get their own cards, carrying no bills, so the user can
+        // decide now what each is for; nothing else counts on them. Once cleared, they're part of the balance.
+        var oneOffs = (await cfRepo.GetProjectedForCategoryAsync(userId, TransactionCategory.Income))
+            .Where(t => t.IsOneOffCheck && t.TransactionDate >= today.AddDays(-31) && t.TransactionDate <= today.AddDays(HorizonDays));
+        var paychecks = Paychecks(incomes, today, today.AddDays(HorizonDays)).Concat(oneOffs.Select(OneOffPaycheck))
+            .OrderBy(p => p.Date).ThenBy(p => p.IncomeName).ToList();
         var allocations = Allocate(paychecks, obligations, planned, IncomeBasisFor(incomes));
         var moveIds = inputs.MoveIds;
 
@@ -561,7 +562,6 @@ public class PaycheckPlanService(
         IncomeFrequency.BiWeekly    => 2,
         IncomeFrequency.SemiMonthly => 2,
         IncomeFrequency.Yearly      => 0,
-        IncomeFrequency.Once        => 0,
         _                           => 1
     };
 
@@ -575,7 +575,6 @@ public class PaycheckPlanService(
         IncomeFrequency.Weekly   => (date.Day - 1) / 7 + 1 > 4,
         IncomeFrequency.BiWeekly => (date.Day - 1) / 14 + 1 > 2,
         IncomeFrequency.Yearly   => true,
-        IncomeFrequency.Once     => true,
         _                        => false
     };
 
@@ -583,7 +582,7 @@ public class PaycheckPlanService(
     public static List<Paycheck> Paychecks(IEnumerable<Income> incomes, DateOnly today, DateOnly to)
     {
         var result = new List<Paycheck>();
-        foreach (var income in incomes.Where(i => i.EstimatedAmount > 0 && (!i.IsOnce || i.IsExpectedOnce)))
+        foreach (var income in incomes.Where(i => i.EstimatedAmount > 0))
         {
             var probe = new Income { NextPaymentDate = income.NextPaymentDate, Frequency = income.Frequency };
             for (var guard = 0; probe.NextPaymentDate <= to && guard < 400; guard++)
@@ -591,15 +590,19 @@ public class PaycheckPlanService(
                 if (probe.NextPaymentDate >= today.AddDays(-31))
                 {
                     var extra = IsExtraPaycheck(income.Frequency, probe.NextPaymentDate);
-                    // A one-time income carries no bills: it's free for whatever the user plans it for.
                     result.Add(new Paycheck(probe.NextPaymentDate, income.Name, income.EstimatedAmount,
-                        extra, income.Id, income.BankAccountId, extra && income.ExtraChecksShareBills && !income.IsOnce, income.IsOnce));
+                        extra, income.Id, income.BankAccountId, extra && income.ExtraChecksShareBills));
                 }
                 probe.NextPaymentDate = probe.AdvancePaymentDate();
             }
         }
         return result.OrderBy(p => p.Date).ThenBy(p => p.IncomeName).ToList();
     }
+
+    /// <summary>A pending one-off check as a card: free (no bills) and not counted on. Income id 0, so an amount paid
+    /// "per check" from its income source isn't taken from it.</summary>
+    public static Paycheck OneOffPaycheck(CashFlowTransaction t) =>
+        new(t.TransactionDate, t.Description, t.Amount, IsExtra: true, IncomeId: 0, t.BankAccountId, ExtraSharesBills: false, IsOneTime: true);
 
     /// <summary>What each paycheck's share is measured against, for the included incomes.</summary>
     public static IncomeBasis IncomeBasisFor(IEnumerable<Income> incomes) => new(incomes);
@@ -1016,6 +1019,7 @@ public class PaycheckPlanService(
         foreach (var a in accounts)
             lines.AddRange((await cfRepo.GetForAccountAsync(a.Id, userId, today.AddYears(-5), to))
                 .Where(t => !(t.Category == TransactionCategory.Income && t.ReferenceId is { } iid && excludedIncomeIds.Contains(iid)))
+                .Where(t => !t.IsOneOffCheck)   // not counted on until it's cleared
                 .Select(t => new CashLine(t.TransactionDate, a.Name, t.Description, t.Amount, t.Category, CashLine.IsMovable(t))));
 
         return new CashData(true, CashTimeline.Build(accounts.Sum(a => a.CurrentBalance), lines.Concat(notAvailable ?? []), today, to), lines);
