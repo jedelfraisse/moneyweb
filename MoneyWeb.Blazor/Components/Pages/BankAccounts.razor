@@ -8,6 +8,7 @@
 @inject IBankAccountRepository AccountRepo
 @inject MoneyWeb.Data.Services.IPaycheckPlanService PlanSvc
 @inject ICashFlowRepository CashFlowRepo
+@inject IIncomeRepository IncomeRepo
 @inject SqidsEncoder<int> Sqids
 
 <PageTitle>Bank Accounts – MoneyWeb</PageTitle>
@@ -66,6 +67,12 @@ else
                         @if (acct.KeepAtLeast > 0)
                         {
                             <div class="small text-muted text-nowrap" title="Kept in the account: not counted as available or safe to spend">keeps at least @acct.KeepAtLeast.ToString("C")</div>
+                        }
+                        @if (acct.SpendingBudget is > 0)
+                        {
+                            <div class="small text-muted text-nowrap" title="The Spending envelope: each check fills its share, and you spend it. On top of the minimum, not part of it.">
+                                spending budget @acct.SpendingBudget.Value.ToString("C")/mo
+                            </div>
                         }
                         @if (_dips.TryGetValue(acct.Id, out var dip))
                         {
@@ -217,6 +224,24 @@ else
                             <div class="form-text">Banks often have more than one rule; this tracks the minimum balance only.</div>
                         </div>
                     }
+                    @if (_editing.AccountType == AccountType.Checking && !_editing.IsSetAsideAccount)
+                    {
+                        <div class="border rounded p-2 mb-3">
+                            <label class="form-label">
+                                Spending budget <span class="text-muted small">(per month)</span>
+                                <PageInfoPopover Kind="PageInfoPopover.HelpKind.Question" Title="Spending budget"
+                                                 Content="Money for gas, groceries and the rest: the plan's Spending envelope. Each check fills its share, like a bill, and you spend it. Different from Keep at least, which is never spent. What a check has left beyond its bills, set-asides and this is overage, and the plan suggests moving it to savings." />
+                            </label>
+                            <div class="input-group mb-2">
+                                <span class="input-group-text">$</span>
+                                <input class="form-control" type="number" step="0.01" min="0" placeholder="none" @bind="_editing.SpendingBudget" />
+                            </div>
+                            @if (_editing.SpendingBudget is > 0)
+                            {
+                                <PaidFromPicker Incomes="_incomes" Selected="_paidFrom" IdPrefix="spendPaidFrom" />
+                            }
+                        </div>
+                    }
                     @if (_editing.AccountType is AccountType.Checking or AccountType.Savings && !_editing.IsSetAsideAccount)
                     {
                         <div class="form-check mb-3">
@@ -280,6 +305,8 @@ else
     private Dictionary<int, MoneyWeb.Data.Services.MinimumDip> _dips = [];
     private bool _showModal;
     private BankAccount _editing = new();
+    private List<MoneyWeb.Data.Models.Income> _incomes = [];
+    private HashSet<int> _paidFrom = [];   // incomes that fill the edited account's spending budget
     private BankAccount? _deleteTarget;
     private string? _error;
     private int _userId;
@@ -295,6 +322,7 @@ else
     private async Task LoadAsync()
     {
         _accounts = (await AccountRepo.GetAllAsync(_userId)).ToList();
+        _incomes = (await IncomeRepo.GetAllAsync(_userId, activeOnly: true)).Where(i => i.IncludeInPlan).OrderBy(i => i.Name).ToList();
         _sharedAccounts = (await AccountRepo.GetSharedWithMeAsync(_userId)).ToList();
         _reserves = [];
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -315,11 +343,12 @@ else
     private void OpenAdd()
     {
         _editing = new BankAccount { UserId = _userId };
+        _paidFrom = [];
         _error = null;
         _showModal = true;
     }
 
-    private void OpenEdit(BankAccount acct)
+    private async Task OpenEdit(BankAccount acct)
     {
         _editing = new BankAccount
         {
@@ -327,8 +356,9 @@ else
             AccountType = acct.AccountType, CurrentBalance = acct.CurrentBalance,
             Notes = acct.Notes, IsSetAsideAccount = acct.IsSetAsideAccount, ReserveBigBillsHere = acct.ReserveBigBillsHere,
             MinimumBalance = acct.MinimumBalance, BelowMinimumFee = acct.BelowMinimumFee,
-            AnnualPercentageYield = acct.AnnualPercentageYield
+            AnnualPercentageYield = acct.AnnualPercentageYield, SpendingBudget = acct.SpendingBudget
         };
+        _paidFrom = [.. await IncomeRepo.GetPaidFromAsync(_userId, PlanItemType.SpendingBudget, acct.Id)];
         _error = null;
         _showModal = true;
     }
@@ -353,15 +383,20 @@ else
             _editing.AnnualPercentageYield = null;
         }
         if (_editing.AnnualPercentageYield == 0) _editing.AnnualPercentageYield = null;
+        if (_editing.SpendingBudget is < 0) { _error = "The spending budget can't be negative."; return; }
+        if (_editing.SpendingBudget is not > 0 || _editing.AccountType != AccountType.Checking || _editing.IsSetAsideAccount)
+            _editing.SpendingBudget = null;
         var before = _accounts.FirstOrDefault(a => a.Id == _editing.Id);
         // The minimum changes how much a set-aside or reserve account needs, so the payday moves too.
         var setAsideChanged = _editing.Id == 0 ? _editing.IsSetAsideAccount || _editing.ReserveBigBillsHere
             : before?.IsSetAsideAccount != _editing.IsSetAsideAccount || before?.ReserveBigBillsHere != _editing.ReserveBigBillsHere
               || ((_editing.IsSetAsideAccount || _editing.ReserveBigBillsHere) && before?.MinimumBalance != _editing.MinimumBalance);
+        var savedId = _editing.Id;
         if (_editing.Id == 0)
-            await AccountRepo.CreateAsync(_editing);
+            savedId = await AccountRepo.CreateAsync(_editing);
         else
             await AccountRepo.UpdateAsync(_editing);
+        await IncomeRepo.SetPaidFromAsync(_userId, PlanItemType.SpendingBudget, savedId, _editing.SpendingBudget is > 0 ? _paidFrom : []);
         // Turning set-aside on or off adds or removes the payday transfers in cash flow.
         if (setAsideChanged) await PlanSvc.PushSetAsideTransfersAsync(_userId);
         _showModal = false;

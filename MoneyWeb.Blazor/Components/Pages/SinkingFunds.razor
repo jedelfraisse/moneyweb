@@ -15,6 +15,7 @@
 @inject IBillPaymentService BillPaymentSvc
 @inject IIncomeRepository IncomeRepo
 @inject IPaycheckPlanService PlanSvc
+@inject ICashFlowActionService ActionSvc
 
 <PageTitle>Sinking Funds – MoneyWeb</PageTitle>
 
@@ -177,6 +178,26 @@ else
                                            title="Not scheduled in cash flow yet. Use + Cash flow on the Bills page.">⚠ Not in cash flow</a>
                                     }
                                 </div>
+                                @if (bill.Status is BillOccurrenceStatus.Estimated or BillOccurrenceStatus.Received)
+                                {
+                                    <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
+                                        <button class="btn btn-sm btn-outline-warning" disabled="@_busy" @onclick="() => PaymentSentAsync(bill)"
+                                                title="You sent the payment to the company; it's waiting to post. Paid a different amount? Use Submit on the Bills page.">
+                                            📤 Payment sent
+                                        </button>
+                                        <span class="text-muted">Then ✓ Posted once it's out of the account.</span>
+                                    </div>
+                                }
+                                else if (bill.Status == BillOccurrenceStatus.Submitted)
+                                {
+                                    <div class="mt-2 d-flex flex-wrap align-items-center gap-2">
+                                        <span class="text-warning-emphasis">Sent@(bill.SubmittedDate is { } sent ? $" {sent:MMM d}" : ""), waiting to post.</span>
+                                        <button class="btn btn-sm btn-outline-success" disabled="@_busy" @onclick="() => PostedAsync(fund, bill)"
+                                                title="The payment came out of the account: clears it in cash flow and marks the fund paid, starting its next period.">
+                                            ✓ Posted
+                                        </button>
+                                    </div>
+                                }
                                 @if (bill.Status != BillOccurrenceStatus.Confirmed)
                                 {
                                     <div class="mt-1">
@@ -728,6 +749,35 @@ else
         await SinkingFundRepo.AdjustSavedAsync(_adjustTarget.Id, _userId, delta);
         _adjustTarget = null;
         await LoadAsync();
+    }
+
+    private bool _busy;
+
+    /// <summary>The fund's bill was sent to the company: the bill and its pending payment are marked submitted.</summary>
+    private async Task PaymentSentAsync(BillOccurrence bill)
+    {
+        _busy = true;
+        bill.Status = BillOccurrenceStatus.Submitted;
+        bill.SubmittedDate = DateOnly.FromDateTime(DateTime.Today);
+        await BillRepo.UpdateOccurrenceAsync(bill);
+        await CashFlowRepo.SetSubmittedForOccurrenceAsync(bill.Id, _userId, submitted: true);
+        await LoadAsync();
+        _busy = false;
+    }
+
+    /// <summary>The payment posted: cleared in cash flow (as on the account's page, so it can be undone there), the bill
+    /// confirmed, and the fund marked paid for this period.</summary>
+    private async Task PostedAsync(SinkingFund fund, BillOccurrence bill)
+    {
+        _busy = true;
+        var pending = (await CashFlowRepo.GetForOccurrenceAsync(bill.Id, _userId)).ToList();
+        if (pending.Count == 0)
+            await BillRepo.ConfirmOccurrenceAsync(bill.Id, _userId, bill.ActualAmount ?? bill.EstimatedAmount);
+        foreach (var t in pending)
+            await ActionSvc.ClearAsync(t, _userId);
+        _markPaidTarget = fund;
+        await ConfirmMarkPaid();
+        _busy = false;
     }
 
     private async Task ConfirmMarkPaid()

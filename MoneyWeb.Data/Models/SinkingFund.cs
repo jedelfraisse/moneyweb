@@ -72,7 +72,13 @@ public class SinkingFund
         : 0;
 
     /// <summary>True if saving at effective rate will cover the target in time.</summary>
+    /// <summary>
+    /// Saved in full, or saving at least its normal pace: the target spread over its period (an annual $647 fee is about
+    /// $54 a month). A fund left until the last month needs far more than that, so it's behind even though the
+    /// worked-out contribution (what's needed ÷ months left) would technically cover it.
+    /// </summary>
     public bool IsOnTrack =>
         CurrentSaved >= TargetAmount ||
-        EffectiveMonthlyContribution * MonthsRemaining >= AmountNeeded;
+        (EffectiveMonthlyContribution * MonthsRemaining >= AmountNeeded
+         && EffectiveMonthlyContribution <= Math.Ceiling(TargetAmount / PeriodMonths * 100) / 100);
 }

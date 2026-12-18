@@ -43,7 +43,7 @@ else
         </div>
         <div class="col-sm-6 col-lg-3">
             <div class="card h-100"><div class="card-body">
-                <div class="text-muted small">Bills, debts &amp; savings</div>
+                <div class="text-muted small">Bills, debts, savings@(p.Obligations.Any(o => o.Kind == ObligationKind.Spending) ? " & spending" : "")</div>
                 <div class="fs-4 fw-bold">@p.MonthlyObligations.ToString("C")</div>
                 <div class="small text-muted">@p.Obligations.Count items, per month</div>
             </div></div>
@@ -52,16 +52,16 @@ else
             <div class="card h-100"><div class="card-body">
                 <div class="text-muted small">Left each month</div>
                 <div class="fs-4 fw-bold @(p.MonthlyLeftOver < 0 ? "text-danger" : "text-success")">@p.MonthlyLeftOver.ToString("C")</div>
-                <div class="small text-muted">For gas, groceries and the rest</div>
+                <div class="small text-muted">@(p.Obligations.Any(o => o.Kind == ObligationKind.Spending) ? "Beyond your spending budget: for savings or extra on debt" : "For gas, groceries and the rest")</div>
             </div></div>
         </div>
         <div class="col-sm-6 col-lg-3">
             <div class="card h-100"><div class="card-body">
-                <div class="text-muted small">Safe to spend now</div>
-                @if (p.SafeToSpendNow is { } safe)
+                <div class="text-muted small">Overage in checking</div>
+                @if (_timeline is { SpendingAccountId: not null } t0)
                 {
-                    <div class="fs-4 fw-bold @(safe < 0 ? "text-danger" : "")">@safe.ToString("C")</div>
-                    <div class="small text-muted">Without going below @(p.MinimumsKept > 0 ? $"your account minimums ({p.MinimumsKept:C} kept)" : "$0") through @p.SafeToSpendThrough!.Value.ToString("MMM d"), with everything in cash flow paid</div>
+                    <div class="fs-4 fw-bold @(t0.Overage > 0 ? "text-success" : "")">@t0.Overage.ToString("C")</div>
+                    <div class="small text-muted">Nothing in the next two months needs it, with every check's spending money spent and minimums kept</div>
                 }
                 else
                 {
@@ -72,66 +72,207 @@ else
         </div>
     </div>
 
-    @* ── Set-aside accounts for big bills ── *@
-    @foreach (var acct in p.SetAsideAccounts)
+    @* ── Right now: each account and what its money is for ── *@
+    @if (_timeline is { } tl && tl.Accounts.Count > 0)
     {
-        <div class="alert @(acct.Short > 0 ? "alert-warning" : "alert-light border") small">
-            <div class="d-flex flex-wrap justify-content-between gap-2">
-                <span class="fw-semibold">🏦 @acct.Name: @(acct.IsReserve ? "reserved for big bills" : "set-aside for big bills")</span>
-                <span>@acct.Balance.ToString("C") @(acct.IsReserve ? "reserved now" : "now")</span>
-            </div>
-            @if (acct.Short > 0 && acct.IsReserve)
+        var nextCheck = tl.Periods.Count > 1 ? tl.Periods[1].Start : (DateOnly?)null;
+        <h5 class="mb-2">Right now</h5>
+        <div class="row g-3 mb-3">
+            @if (tl.SpendingAccountId is { } sid && tl.Account(sid) is { } spend)
             {
-                <div class="mt-1">
-                    ⚠ It comes up <strong>@acct.Short.ToString("C") short</strong> on @acct.LowDate.ToString("MMM d"): even with the
-                    whole balance and the paydays before then, there isn't enough for the big bills. Make arrangements for the
-                    rest: savings, a later due date, or a partial payment.
-                    <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Not enough reserved"
-                                     Content="The account's whole balance is already counted as reserved, and the checks before the bill can't make up the rest. Cover the difference another way before the due date."
-                                     HelpSlug="paycheck-plan-and-set-aside-account#reserving-in-the-same-account" />
-                </div>
-            }
-            else if (acct.Short > 0)
-            {
-                <div class="mt-1">
-                    ⚠ It comes up <strong>@acct.Short.ToString("C") short</strong> on @acct.LowDate.ToString("MMM d"), even with the
-                    payday moves. Move @acct.Short.ToString("C") extra there now, or make other arrangements. Your safe-to-spend already counts the payday moves.
-                    <PageInfoPopover Kind="PageInfoPopover.HelpKind.Important" Title="Why it's short at first"
-                                     Content="Checks before a bill move extra to catch up, but this one is due before a check can (or the checks before it aren't enough). Moving the shortfall once now covers it; after that the payday moves keep it ahead."
-                                     HelpSlug="paycheck-plan-and-set-aside-account#the-first-month-or-two" />
-                </div>
-            }
-            else if (acct.IsReserve)
-            {
-                <div class="mt-1 text-muted">
-                    Kept in the account but not counted as available. Each payday reserves its share of the big bills paid from it,
-                    and paying a bill releases what was reserved for it.
-                    <a href="/help/paycheck-plan-and-set-aside-account#reserving-in-the-same-account">How reserving works</a>
-                </div>
-            }
-            else
-            {
-                <div class="mt-1 text-muted">Each payday's move keeps it ahead of the bills paid from it for the next two months.</div>
-            }
-            @if (acct.ComingOut.Count > 0)
-            {
-                <details class="mt-1">
-                    <summary>Paid from it in the next month: @((-acct.ComingOut.Sum(l => l.Amount)).ToString("C")) (@acct.ComingOut.Count)</summary>
-                    <table class="table table-sm small mb-0 mt-1">
-                        <tbody>
-                            @foreach (var l in acct.ComingOut)
-                            {
+                var free = spend.Balance - tl.HeldForBills - spend.KeepAtLeast - tl.SpendingNow;
+                var neededLater = Math.Max(0, free - tl.Overage);
+                <div class="col-lg-4">
+                    <div class="card h-100"><div class="card-body">
+                        <div class="d-flex justify-content-between align-items-baseline mb-2">
+                            <h6 class="mb-0">@spend.Name <span class="text-muted small fw-normal">checking</span></h6>
+                            <span class="fs-5 fw-bold">@spend.Balance.ToString("C")</span>
+                        </div>
+                        <table class="table table-sm small mb-0">
+                            <tbody>
                                 <tr>
-                                    <td class="text-nowrap">@l.Date.ToString("MMM d")</td>
-                                    <td>@l.Description</td>
-                                    <td class="text-end text-nowrap">@((-l.Amount).ToString("C"))</td>
+                                    <td>Going out before @(nextCheck is { } nc ? (nc == p.Today ? "today's check" : $"the {nc:MMM d} check") : "the next check")</td>
+                                    <td class="text-end">@tl.HeldForBills.ToString("C")</td>
                                 </tr>
+                                <tr>
+                                    <td>
+                                        Spending until then <span class="text-muted">(gas, groceries…)</span>
+                                        @if (p.Obligations.FirstOrDefault(o => o.Kind == ObligationKind.Spending && o.SourceId == sid) is { } budget)
+                                        {
+                                            <div class="text-muted">Budget @budget.Monthly.ToString("C") a month, filled by each check</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="text-muted">An estimate. Set a <a href="/bank-accounts">spending budget</a> on @spend.Name to plan it.</div>
+                                        }
+                                    </td>
+                                    <td class="text-end">@tl.SpendingNow.ToString("C")</td>
+                                </tr>
+                                <tr><td>Keep at least</td><td class="text-end">@spend.KeepAtLeast.ToString("C")</td></tr>
+                                @if (neededLater > 0)
+                                {
+                                    <tr>
+                                        <td>Held for later bills <span class="text-muted">(due before the checks catch up)</span></td>
+                                        <td class="text-end">@neededLater.ToString("C")</td>
+                                    </tr>
+                                }
+                                <tr class="fw-semibold">
+                                    <td>Overage <span class="text-muted fw-normal">(nothing needs it)</span></td>
+                                    <td class="text-end @(tl.Overage > 0 ? "text-success" : "")">@tl.Overage.ToString("C")</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        @if (free < 0)
+                        {
+                            <div class="small text-danger mt-2">⚠ Short @((-free).ToString("C")) before the next check, counting the minimum you keep.</div>
+                        }
+                    </div></div>
+                </div>
+            }
+            @foreach (var acct in tl.Accounts.Where(a => a.Role == TimelineRole.SetAside))
+            {
+                var envelopes = tl.Envelopes.Where(e => e.AccountId == acct.Id).ToList();
+                var ahead = acct.Balance - acct.KeepAtLeast - envelopes.Sum(e => e.HasNow);
+                <div class="col-lg-4">
+                    <div class="card h-100"><div class="card-body">
+                        <div class="d-flex justify-content-between align-items-baseline mb-2">
+                            <h6 class="mb-0">@acct.Name <span class="text-muted small fw-normal">set-aside envelopes</span></h6>
+                            <span class="fs-5 fw-bold">@acct.Balance.ToString("C")</span>
+                        </div>
+                        @if (envelopes.Count == 0)
+                        {
+                            <p class="small text-muted fst-italic mb-0">No bills paid from it in the next two months.</p>
+                        }
+                        else
+                        {
+                            <table class="table table-sm small mb-1">
+                                <thead><tr><th>Envelope</th><th class="text-end">In it now</th><th class="text-end">By due date</th></tr></thead>
+                                <tbody>
+                                    @foreach (var e in envelopes)
+                                    {
+                                        <tr class="@(e.Short > 0 ? "table-danger" : "")">
+                                            <td>@Short(e.Name) <span class="text-muted">@e.Amount.ToString("C") · @e.Due.ToString("MMM d")</span></td>
+                                            <td class="text-end">@e.HasNow.ToString("C")</td>
+                                            <td class="text-end">
+                                                @if (e.Short > 0) { <span class="text-danger fw-semibold">⚠ @e.Short.ToString("C") short</span> }
+                                                else { <span class="text-success">✓ full</span> }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        <div class="small text-muted">
+                            @if (acct.KeepAtLeast > 0) { <span>Keeps @acct.KeepAtLeast.ToString("C") minimum. </span> }
+                            @if (ahead < 0) { <span class="text-danger">@((-ahead).ToString("C")) under its minimum now. </span> }
+                            else if (ahead > 0) { <span>@ahead.ToString("C") ahead, for the bills after these. </span> }
+                            The payday moves fill the envelopes, soonest due first.
+                        </div>
+                    </div></div>
+                </div>
+            }
+            @foreach (var acct in tl.Accounts.Where(a => a.Role == TimelineRole.Savings))
+            {
+                var rows = tl.Periods.SelectMany(x => x.CheckRows.Concat(x.Rows)).ToList();
+                var lowest = rows.Select(r => r.BalancesAfter[acct.Id]).Append(acct.Balance).Min();
+                var shortRow = rows.FirstOrDefault(r => r.AccountId == acct.Id && r.Short > 0);
+                <div class="col-lg-4">
+                    <div class="card h-100"><div class="card-body">
+                        <div class="d-flex justify-content-between align-items-baseline mb-2">
+                            <h6 class="mb-0">@acct.Name <span class="text-muted small fw-normal">savings</span></h6>
+                            <span class="fs-5 fw-bold">@acct.Balance.ToString("C")</span>
+                        </div>
+                        <div class="small">
+                            @if (acct.KeepAtLeast > 0)
+                            {
+                                <div>Keep at least @acct.KeepAtLeast.ToString("C")
+                                    @if (acct.Balance < acct.KeepAtLeast) { <span class="text-danger">: @((acct.KeepAtLeast - acct.Balance).ToString("C")) under now</span> }
+                                </div>
                             }
-                        </tbody>
-                    </table>
-                </details>
+                            @foreach (var billName in rows.Where(r => r.AccountId == acct.Id && r.IsOut && !r.IsTransfer && !r.IsSpending
+                                                                      && r.Category is TransactionCategory.Bill or TransactionCategory.DebtPayment or TransactionCategory.SinkingFundPayment)
+                                                          .Select(r => Short(r.Description)).Distinct())
+                            {
+                                <div class="text-warning-emphasis mt-1">
+                                    ⚠ @billName is paid from savings. Savings shouldn't pay bills (only so many withdrawals a month):
+                                    change its account to checking or the set-aside account.
+                                </div>
+                            }
+                            @if (shortRow is not null)
+                            {
+                                <div class="text-danger mt-1">
+                                    ⚠ @Short(shortRow.Description) on @shortRow.Date.ToString("MMM d") (@((-shortRow.Amount).ToString("C"))) is paid from here:
+                                    only @shortRow.Had.ToString("C") is there for it.
+                                </div>
+                            }
+                            else if (lowest < acct.Balance)
+                            {
+                                <div class="text-muted mt-1">Lowest in the next two months: @lowest.ToString("C").</div>
+                            }
+                        </div>
+                    </div></div>
+                </div>
             }
         </div>
+
+        @if (tl.FundEnvelopes.Count > 0)
+        {
+            <div class="card mb-3"><div class="card-body">
+                <h6 class="mb-2">Sinking funds <span class="text-muted small fw-normal">envelopes with a target and a date</span></h6>
+                <table class="table table-sm small align-middle mb-0">
+                    <thead><tr><th>Fund</th><th>Kept in</th><th class="text-center">Due</th><th class="text-end">Saved</th><th class="text-end">By the due date</th></tr></thead>
+                    <tbody>
+                        @foreach (var f in tl.FundEnvelopes)
+                        {
+                            var account = tl.Account(f.AccountId);
+                            <tr class="@(f.Short > 0 ? "table-danger" : "")">
+                                <td><a href="/sinking-funds">@f.Name</a></td>
+                                <td>
+                                    @(account?.Name ?? "—")
+                                    @if (account?.Role == TimelineRole.Savings) { <span class="text-warning-emphasis" title="Savings shouldn't pay bills">⚠</span> }
+                                </td>
+                                <td class="text-center text-nowrap">@f.Due.ToString("MMM d, yyyy")</td>
+                                <td class="text-end">@f.HasNow.ToString("C") <span class="text-muted">of @f.Amount.ToString("C")</span></td>
+                                <td class="text-end">
+                                    @if (f.Short > 0) { <span class="text-danger fw-semibold">⚠ @f.Short.ToString("C") short</span> }
+                                    else { <span class="text-success">✓ full</span> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="small text-muted mt-1">"By the due date" counts what's saved plus the contributions scheduled in cash flow before it.</div>
+            </div></div>
+        }
+
+        @if (tl.Suggestions.Count > 0)
+        {
+            <div class="card border-success mb-4"><div class="card-body">
+                <h6 class="mb-1">Suggested moves@(tl.Overage > 0 ? $" for the {tl.Overage:C} overage" : "")</h6>
+                <p class="small text-muted mb-2">Envelopes that would come up short and accounts under their minimum first, then savings. Savings backs up checking; it doesn't pay bills.</p>
+                <table class="table table-sm small align-middle mb-1">
+                    <tbody>
+                        @foreach (var m in tl.Suggestions)
+                        {
+                            <tr>
+                                <td class="text-nowrap fw-semibold">Move @m.Amount.ToString("C")</td>
+                                <td class="text-nowrap">@tl.Account(m.FromAccountId)?.Name → @tl.Account(m.ToAccountId)?.Name</td>
+                                <td class="text-muted">@m.Reason</td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-success text-nowrap" disabled="@_busy" @onclick="() => AddMoveAsync(m)"
+                                            title="Adds the move to both accounts' cash flow for today. Make the transfer at your bank, then clear both entries.">
+                                        Add to cash flow
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="small text-muted">
+                    "Add to cash flow" puts the move in both accounts for today. Make the transfer at your bank, then clear both entries.
+                </div>
+            </div></div>
+        }
     }
 
     @if (p.PendingFromBeforeToday.Count > 0)
@@ -144,42 +285,98 @@ else
         </div>
     }
 
-    @* ── Still to come out ── *@
-    @if (p.SafeToSpendThrough is { } stillThrough)
+    @* ── Check by check ── *@
+    @if (_timeline is { } tline && tline.Periods.Count > 0)
     {
-        <details class="mb-4" open="@(p.StillToComeOut.Count <= 12)">
-            <summary class="h6 d-inline">
-                Still to come out through @stillThrough.ToString("MMM d") —
-                @p.StillToComeOutTotal.ToString("C") <span class="text-muted fw-normal small">(@p.StillToComeOut.Count items)</span>
-            </summary>
-            @if (p.StillToComeOut.Count == 0)
-            {
-                <p class="text-muted small fst-italic mt-2">Nothing scheduled.</p>
-            }
-            else
-            {
-                <div class="table-responsive mt-2">
-                    <table class="table table-sm small align-middle mb-0">
-                        <tbody>
-                            @foreach (var l in p.StillToComeOut)
+        var cols = tline.Accounts;
+        <div class="d-flex flex-wrap justify-content-between align-items-baseline mb-2">
+            <h5 class="mb-0">Check by check <a class="small fw-normal ms-2" href="/help/paycheck-plan-and-set-aside-account" target="_blank">How to read this plan</a></h5>
+            <span class="small text-muted">Balances assume each check's spending money is spent by the next check.</span>
+        </div>
+        <div class="table-responsive mb-2">
+            <table class="table table-sm small align-middle plan-timeline">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th><th>What</th><th class="text-end">Amount</th>
+                        @foreach (var a in cols) { <th class="text-end text-nowrap">@a.Name</th> }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (period, index) in tline.Periods.Select((x, i) => (x, i)).Take(_showAllPeriods ? int.MaxValue : 4))
+                    {
+                        @if (period.IsNow)
+                        {
+                            <tr class="table-light fw-semibold">
+                                <td colspan="3">Now @(period.NextCheck is { } nc ? (nc == p.Today ? "· your next check is today" : $"→ next check {nc:ddd, MMM d}") : "")</td>
+                                @foreach (var a in cols) { <td class="text-end">@period.Opening[a.Id].ToString("C")</td> }
+                            </tr>
+                            @if (period.Rows.Count == 0)
                             {
-                                <tr class="@(l.Date < p.Today ? "table-warning" : "")">
-                                    <td class="text-nowrap">@l.Date.ToString("MMM d")@(l.Date < p.Today ? " (past due)" : "")</td>
-                                    <td>@l.Description</td>
-                                    <td class="text-muted">@l.Account</td>
-                                    <td class="text-end text-nowrap">@((-l.Amount).ToString("C"))</td>
+                                <tr><td colspan="@(3 + cols.Count)" class="text-muted fst-italic">Nothing goes out before then.</td></tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr class="table-success fw-semibold">
+                                <td class="text-nowrap">💵 @period.Start.ToString("ddd, MMM d")</td>
+                                <td>@string.Join(" + ", period.Checks.Select(c => c.Paycheck.IncomeName)) <span class="fw-normal text-muted">· before the check</span></td>
+                                <td></td>
+                                @foreach (var a in cols) { <td class="text-end">@period.Opening[a.Id].ToString("C")</td> }
+                            </tr>
+                            @foreach (var r in period.CheckRows.Where(r => !(r.IsTransfer && r.Amount > 0)))
+                            {
+                                <tr class="table-success">
+                                    <td></td>
+                                    <td>@(r.IsTransfer ? $"Move to {MoveTarget(r, tline)} for big bills" : $"{Short(r.Description)} check")</td>
+                                    <td class="text-end text-nowrap @(r.Amount > 0 ? "text-success" : "")">@(r.IsTransfer ? (-r.Amount).ToString("C") : "+" + r.Amount.ToString("C"))</td>
+                                    @foreach (var a in cols) { <td class="text-end @Changed(r, a, tline)">@r.BalancesAfter[a.Id].ToString("C")</td> }
                                 </tr>
                             }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </details>
+                            <tr class="table-success fw-semibold border-bottom">
+                                <td></td><td>After the check</td><td></td>
+                                @foreach (var a in cols) { <td class="text-end">@period.AfterCheck[a.Id].ToString("C")</td> }
+                            </tr>
+                        }
+                        @foreach (var r in period.Rows.Where(r => !(r.IsTransfer && r.Amount > 0)))
+                        {
+                            <tr class="@(r.Short > 0 ? "table-danger" : r.IsSpending ? "fst-italic text-muted" : "")">
+                                <td class="text-nowrap">@r.Date.ToString("MMM d")@(r.IsPastDue ? " (overdue)" : "")</td>
+                                <td>
+                                    @Short(r.Description)
+                                    @if (!r.IsSpending && r.Amount < 0)
+                                    {
+                                        <span class="badge @(r.IsAuto ? "bg-light text-dark border" : "bg-warning-subtle text-warning-emphasis") ms-1">@(r.IsAuto ? "auto" : "you pay")</span>
+                                    }
+                                    <span class="text-muted">· @tline.Account(r.AccountId)?.Name</span>
+                                    @if (r.Short > 0)
+                                    {
+                                        <div class="text-danger fw-semibold">⚠ @r.Short.ToString("C") short: only @r.Had.ToString("C") is there for it@(tline.Account(r.AccountId)?.KeepAtLeast > 0 ? " above the minimum" : "")</div>
+                                    }
+                                </td>
+                                <td class="text-end text-nowrap @(r.Amount > 0 ? "text-success" : "")">@(r.Amount > 0 ? "+" : "")@r.Amount.ToString("C")</td>
+                                @foreach (var a in cols)
+                                {
+                                    var bal = r.BalancesAfter[a.Id];
+                                    <td class="text-end @Changed(r, a, tline) @(bal < a.KeepAtLeast && r.AccountId == a.Id ? "text-danger" : "")">@bal.ToString("C")</td>
+                                }
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (tline.Periods.Count > 4)
+        {
+            <button class="btn btn-link btn-sm p-0 mb-4" @onclick="() => _showAllPeriods = !_showAllPeriods">
+                @(_showAllPeriods ? "Show fewer checks" : $"Show all {tline.Periods.Count - 1} checks")
+            </button>
+        }
     }
 
-    @* ── Paychecks ── *@
-    <h5 class="mb-2">Upcoming checks <a class="small fw-normal ms-2" href="/help/paycheck-plan-and-set-aside-account" target="_blank">How to read this plan</a></h5>
-    <p class="text-muted small">
+    @* ── Each check's split (detail) ── *@
+    <details class="mb-4">
+    <summary class="h6 d-inline">How each check is split <span class="text-muted fw-normal small">(its share of each bill, the moves, and its spending money)</span></summary>
+    <p class="text-muted small mt-2">
         "Safe to spend" is the plan's amount, capped by what cash flow allows until the check after next. Each card
         assumes the cards before it were spent in full, so you can spend every amount shown.
     </p>
@@ -280,7 +477,7 @@ else
                                 var showLines = isPayNow || _expanded.Contains(cardKey);
                                 <div class="fw-semibold small mt-2 d-flex justify-content-between align-items-baseline">
                                     <span>
-                                        @if (isPayNow) { <span>Pay now</span> }
+                                        @if (isPayNow) { <span>@(group.Any(l => l.Obligation.Kind == ObligationKind.Spending) ? "Pay now & spending money" : "Pay now")</span> }
                                         else if (moveTo is { } accountId && pay.BankAccountId == accountId) { <span class="text-info-emphasis">Reserve in @p.AccountName(accountId) for big bills</span> }
                                         else if (moveTo is { } accountId2) { <span class="text-info-emphasis">Move to @p.AccountName(accountId2) on payday</span> }
                                         else { <span>Set aside for the due date@(p.SetAsideAccounts.Count > 0 ? " (keep here)" : "")</span> }
@@ -387,6 +584,7 @@ else
             </div>
         }
     </div>
+    </details>
 
     @* ── Tips ── *@
     @if (p.HasMortgage || p.Paychecks.Any(a => a.Paycheck.IsExtra))
@@ -425,7 +623,7 @@ else
                     <tr>
                         <td>@if (Href(o) is { } href) { <a href="@href">@o.Name</a> } else { @o.Name }</td>
                         <td>@KindLabel(o.Kind).Trim('(', ')')</td>
-                        <td>@(o.Action == PlanAction.PayNow ? "A share paid each check" : "A share set aside, paid in full when due")</td>
+                        <td>@(o.Kind == ObligationKind.Spending ? "Spending envelope: a share from each check, to spend" : o.Action == PlanAction.PayNow ? "A share paid each check" : "A share set aside, paid in full when due")</td>
                         <td class="text-center text-nowrap">@(o.NextDue?.ToString("MMM d") ?? "—")</td>
                         <td class="text-end">@o.Monthly.ToString("C")</td>
                     </tr>
@@ -454,19 +652,53 @@ else
         if (!_expanded.Remove(key)) _expanded.Add(key);
     }
     private int _loadedVersion = -1;
+    private PlanTimeline? _timeline;
+    private bool _showAllPeriods;
+    private bool _busy;
 
     protected override async Task OnParametersSetAsync()
     {
         if (UserId == 0 || _loadedVersion == Version) return;
         _loadedVersion = Version;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
         // Bring the payday transfers to set-aside accounts up to date with bills, debts and income first.
         await PlanSvc.PushSetAsideTransfersAsync(UserId);
         _plan = await PlanSvc.GetAsync(UserId, DateOnly.FromDateTime(DateTime.Today));
+        _timeline = await PlanSvc.GetTimelineAsync(UserId, _plan);
     }
+
+    private async Task AddMoveAsync(SuggestedMove move)
+    {
+        _busy = true;
+        await PlanSvc.AddMoveAsync(UserId, move, DateOnly.FromDateTime(DateTime.Today));
+        await LoadAsync();
+        _busy = false;
+    }
+
+    /// <summary>A cash-flow description without its "Bill: " / "Debt Payment: " / "Income: " prefix.</summary>
+    private static string Short(string description)
+    {
+        foreach (var prefix in new[] { "Bill: ", "Debt Payment: ", "Sinking Fund Payment: ", "Sinking Fund: ", "Income: ", "Card payoff: " })
+            if (description.StartsWith(prefix)) return description[prefix.Length..];
+        return description;
+    }
+
+    /// <summary>Where a payday move goes: the account whose balance it raised (the other side of the transfer).</summary>
+    private static string MoveTarget(TimelineRow outSide, PlanTimeline line) =>
+        line.Accounts.FirstOrDefault(a => a.Role == TimelineRole.SetAside)?.Name ?? "the set-aside account";
+
+    /// <summary>Highlights the balance a row changes.</summary>
+    private static string Changed(TimelineRow r, TimelineAccount a, PlanTimeline line) =>
+        r.AccountId == a.Id || (r.IsTransfer && a.Role == TimelineRole.SetAside) ? "fw-semibold" : "text-muted";
 
     private string? Href(Obligation o) => o.Kind switch
     {
         ObligationKind.Debt        => $"/debts/{Sqids.Encode(o.SourceId)}",
+        ObligationKind.Spending    => "/bank-accounts",
         ObligationKind.SinkingFund => "/sinking-funds",
         _                          => "/bills"
     };
@@ -476,6 +708,7 @@ else
         ObligationKind.Debt        => "(debt)",
         ObligationKind.SinkingFund => "(savings)",
         ObligationKind.CardPayoff  => "(card payoff)",
+        ObligationKind.Spending    => "(envelope)",
         _                          => "(bill)"
     };
 

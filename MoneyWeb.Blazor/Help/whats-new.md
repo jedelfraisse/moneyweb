@@ -74,6 +74,17 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **The plan as envelopes, check by check.** **[Plan](/plan)** now starts with **Right now**: what's in each account and
+  what it's for (bills before the next check, spending money, the minimum you keep, and the **overage** nothing needs),
+  each set-aside bill's envelope, and your sinking funds. Then **Check by check**: every check, its moves, and each
+  bill until the next one, with every account's balance after each line. A shortfall names the bill. Suggested moves
+  for the overage (envelopes first, then savings) go into cash flow with one click. Savings backs up checking; it
+  doesn't pay bills.
+- **Spending budget.** Set a monthly spending budget on your checking account on **[Bank Accounts](/bank-accounts)**,
+  and choose which checks fill it, like a bill. It's money you spend, apart from **Keep at least**, which you don't.
+- **Sinking fund bills: payment sent, then posted.** Once a fund's bill has arrived, its card on
+  **[Sinking Funds](/sinking-funds)** has **📤 Payment sent** and then **✓ Posted**, which clears the payment and starts
+  the fund's next period. A fund that's behind its normal pace now shows **Behind**.
 - **Installment plans.** Insurance or another bill paid in monthly installments that starts over at renewal: choose
   **Installment plan** as the debt type on **[Debts](/debts)** and add when the next term starts, its length and the
   expected premium. Cash flow keeps the next terms' payments after this term is paid off. When the renewal bill comes,

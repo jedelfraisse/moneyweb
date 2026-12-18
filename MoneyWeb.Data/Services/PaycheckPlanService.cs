@@ -3,7 +3,9 @@ using MoneyWeb.Data.Repositories.Interfaces;
 
 namespace MoneyWeb.Data.Services;
 
-public enum ObligationKind { Bill, Debt, SinkingFund, CardPayoff }
+public enum ObligationKind { Bill, Debt, SinkingFund, CardPayoff,
+    /// <summary>A checking account's spending budget: the Spending envelope each check fills (SourceId is the account).</summary>
+    Spending }
 
 /// <summary>Whether a paycheck pays its share of an obligation now, or sets the share aside for the due date.</summary>
 public enum PlanAction { PayNow, SetAside }
@@ -141,6 +143,9 @@ public record PaycheckAllocation(Paycheck Paycheck, decimal ShareOfMonth, IReadO
     public IReadOnlyList<MoveShortfall> Shortfalls => MoveShortfalls ?? [];
 
     public decimal PayNowTotal => Lines.Where(l => l.Obligation.Action == PlanAction.PayNow).Sum(l => l.Amount);
+
+    /// <summary>This check's share of the spending budget: the Spending envelope it fills.</summary>
+    public decimal SpendingShare => Lines.Where(l => l.Obligation.Kind == ObligationKind.Spending).Sum(l => l.Amount);
     public decimal SetAsideTotal => Lines.Where(l => l.Obligation.Action == PlanAction.SetAside).Sum(l => l.Amount);
 
     /// <summary>What to move to each set-aside account on payday: one lump sum, this paycheck's share of the bills
@@ -259,6 +264,14 @@ public interface IPaycheckPlanService
 
     /// <summary>What's reserved for big bills in an account marked "Reserve big bills here"; null for other accounts.</summary>
     Task<AccountReserve?> GetReserveAsync(int userId, int accountId, DateOnly today);
+
+    /// <summary>The plan as a timeline (see <see cref="PlanTimeline"/>): every checking and savings account, check by
+    /// check, from the plan's own paychecks.</summary>
+    Task<PlanTimeline> GetTimelineAsync(int userId, PaycheckPlan plan);
+
+    /// <summary>Puts a suggested move into cash flow for today: out of one account and into the other, as two pending
+    /// entries the user clears once the transfer is made.</summary>
+    Task AddMoveAsync(int userId, SuggestedMove move, DateOnly date);
 }
 
 /// <summary>
@@ -302,7 +315,7 @@ public class PaycheckPlanService(
             await billRepo.GetAllAsync(userId, activeOnly: true), debts,
             await groupRepo.GetAllAsync(userId),
             await fundRepo.GetAllAsync(userId, activeOnly: true),
-            new HashSet<int>([.. setAsideIds, .. reserveIds]), await incomeRepo.GetPaidFromAsync(userId), allIncomes);
+            new HashSet<int>([.. setAsideIds, .. reserveIds]), await incomeRepo.GetPaidFromAsync(userId), allIncomes, accounts);
         return new PlanInputs(incomes, allIncomes.Where(i => !i.IncludeInPlan).Select(i => i.Id).ToHashSet(), debts, accounts,
             setAsideIds, reserveIds, obligations, PlannedMonthlyIncome(incomes));
     }
@@ -463,6 +476,49 @@ public class PaycheckPlanService(
         };
     }
 
+    public async Task<PlanTimeline> GetTimelineAsync(int userId, PaycheckPlan plan)
+    {
+        var today = plan.Today;
+        var to = today.AddDays(HorizonDays);
+        var accounts = (await accountRepo.GetAllAsync(userId))
+            .Where(a => a.AccountType is AccountType.Checking or AccountType.Savings).ToList();
+        var setAsideIds = SetAsideAccountIds(accounts);
+        // Same entries the plan counts on: no excluded incomes, no one-off checks until they're cleared.
+        var excluded = (await incomeRepo.GetAllAsync(userId, activeOnly: true)).Where(i => !i.IncludeInPlan).Select(i => i.Id).ToHashSet();
+        var pending = new List<CashFlowTransaction>();
+        foreach (var a in accounts)
+            pending.AddRange((await cfRepo.GetForAccountAsync(a.Id, userId, today.AddYears(-5), to))
+                .Where(t => !(t.Category == TransactionCategory.Income && t.ReferenceId is { } iid && excluded.Contains(iid)))
+                .Where(t => !t.IsOneOffCheck));
+        var timelineAccounts = accounts
+            .Select(a => new TimelineAccount(a.Id, a.Name,
+                setAsideIds.Contains(a.Id) ? TimelineRole.SetAside : a.AccountType == AccountType.Savings ? TimelineRole.Savings : TimelineRole.Spending,
+                a.CurrentBalance, a.KeepAtLeast))
+            .OrderBy(a => a.Role).ThenBy(a => a.Name)
+            .ToList();
+        // Sinking funds are envelopes too: contributions due before a fund's date count, even beyond the timeline.
+        var funds = (await fundRepo.GetAllAsync(userId, activeOnly: true)).ToList();
+        var contributions = funds.Count == 0 ? [] : (await cfRepo.GetProjectedForCategoryAsync(userId, TransactionCategory.SinkingFundContribution)).ToList();
+        return PlanTimeline.Build(today, to, timelineAccounts, pending, plan, PlanTimeline.FundsAsEnvelopes(funds, contributions));
+    }
+
+    public async Task AddMoveAsync(int userId, SuggestedMove move, DateOnly date)
+    {
+        if (move.Amount <= 0 || move.FromAccountId == move.ToAccountId) return;
+        var accounts = (await accountRepo.GetAllAsync(userId)).ToDictionary(a => a.Id);
+        if (!accounts.TryGetValue(move.FromAccountId, out var from) || !accounts.TryGetValue(move.ToAccountId, out var to)) return;
+        await cfRepo.InsertManualAsync(new CashFlowTransaction
+        {
+            UserId = userId, BankAccountId = from.Id, TransactionDate = date, Amount = -move.Amount,
+            Description = $"Move to {to.Name}", Category = TransactionCategory.Other, IsProjected = true
+        });
+        await cfRepo.InsertManualAsync(new CashFlowTransaction
+        {
+            UserId = userId, BankAccountId = to.Id, TransactionDate = date, Amount = move.Amount,
+            Description = $"Moved from {from.Name}", Category = TransactionCategory.Other, IsProjected = true
+        });
+    }
+
     public static HashSet<int> SetAsideAccountIds(IEnumerable<BankAccount> accounts) =>
         accounts.Where(a => a.IsSetAsideAccount && a.AccountType is AccountType.Checking or AccountType.Savings).Select(a => a.Id).ToHashSet();
 
@@ -473,7 +529,8 @@ public class PaycheckPlanService(
 
     public List<Obligation> BuildObligations(
         DateOnly today, IEnumerable<Bill> bills, IReadOnlyList<Debt> debts, IEnumerable<DebtGroup> groups, IEnumerable<SinkingFund> funds,
-        IReadOnlySet<int>? setAsideAccountIds = null, IEnumerable<PaidFromIncome>? paidFrom = null, IEnumerable<Income>? incomes = null)
+        IReadOnlySet<int>? setAsideAccountIds = null, IEnumerable<PaidFromIncome>? paidFrom = null, IEnumerable<Income>? incomes = null,
+        IEnumerable<BankAccount>? accounts = null)
     {
         var incomeById = (incomes ?? []).ToDictionary(i => i.Id);
         // Incomes chosen to pay each item; none means every paycheck.
@@ -540,6 +597,13 @@ public class PaycheckPlanService(
         foreach (var fund in funds.Where(f => f.EffectiveMonthlyContribution > 0))
             result.Add(new Obligation(ObligationKind.SinkingFund, fund.Id, fund.Name, Math.Round(fund.EffectiveMonthlyContribution, 2),
                 PlanAction.SetAside, fund.NextDueDate, fund.SaveInSetAsideAccount ? MoveTo(fund.BankAccountId) : null, PaidBy(PlanItemType.SinkingFund, fund.Id)));
+
+        // Spending envelopes: each checking account's monthly spending money, filled by each check's share. It stays in
+        // the account (nothing is paid or moved), so the checks only have what's left beyond it as overage.
+        foreach (var account in (accounts ?? []).Where(a => a.SpendingBudget is > 0 && a.AccountType == AccountType.Checking
+                                                            && setAsideAccountIds?.Contains(a.Id) != true))
+            result.Add(new Obligation(ObligationKind.Spending, account.Id, $"Spending money ({account.Name})", account.SpendingBudget!.Value,
+                PlanAction.PayNow, null, null, PaidBy(PlanItemType.SpendingBudget, account.Id)));
 
         return result;
     }

@@ -29,9 +29,9 @@ public class BankAccountRepository(string connectionString) : IBankAccountReposi
     {
         using var conn = Connect();
         return await conn.ExecuteScalarAsync<int>("""
-            INSERT INTO BankAccounts (UserId, Name, AccountType, CurrentBalance, Notes, IsSetAsideAccount, ReserveBigBillsHere, AnnualPercentageYield, MinimumBalance, BelowMinimumFee, CreatedAt, UpdatedAt)
+            INSERT INTO BankAccounts (UserId, Name, AccountType, CurrentBalance, Notes, IsSetAsideAccount, ReserveBigBillsHere, AnnualPercentageYield, MinimumBalance, BelowMinimumFee, SpendingBudget, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
-            VALUES (@UserId, @Name, @AccountType, @CurrentBalance, @Notes, @IsSetAsideAccount, @ReserveBigBillsHere, @AnnualPercentageYield, @MinimumBalance, @BelowMinimumFee, GETUTCDATE(), GETUTCDATE())
+            VALUES (@UserId, @Name, @AccountType, @CurrentBalance, @Notes, @IsSetAsideAccount, @ReserveBigBillsHere, @AnnualPercentageYield, @MinimumBalance, @BelowMinimumFee, @SpendingBudget, GETUTCDATE(), GETUTCDATE())
             """, account);
     }
 
@@ -42,7 +42,7 @@ public class BankAccountRepository(string connectionString) : IBankAccountReposi
             UPDATE BankAccounts SET
                 Name = @Name, AccountType = @AccountType,
                 CurrentBalance = @CurrentBalance, Notes = @Notes, IsSetAsideAccount = @IsSetAsideAccount, ReserveBigBillsHere = @ReserveBigBillsHere,
-                AnnualPercentageYield = @AnnualPercentageYield, MinimumBalance = @MinimumBalance, BelowMinimumFee = @BelowMinimumFee,
+                AnnualPercentageYield = @AnnualPercentageYield, MinimumBalance = @MinimumBalance, BelowMinimumFee = @BelowMinimumFee, SpendingBudget = @SpendingBudget,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """, account);
@@ -60,6 +60,7 @@ public class BankAccountRepository(string connectionString) : IBankAccountReposi
             return;
         await conn.ExecuteAsync("""
             DELETE FROM CashFlowTransactions WHERE BankAccountId = @Id AND UserId = @UserId;
+            DELETE FROM PaidFromIncomes WHERE ItemType = 4 AND ItemId = @Id AND UserId = @UserId;
             UPDATE Bills        SET BankAccountId = NULL WHERE BankAccountId = @Id AND UserId = @UserId;
             UPDATE Debts        SET BankAccountId = NULL WHERE BankAccountId = @Id AND UserId = @UserId;
             UPDATE DebtGroups   SET BankAccountId = NULL WHERE BankAccountId = @Id AND UserId = @UserId;

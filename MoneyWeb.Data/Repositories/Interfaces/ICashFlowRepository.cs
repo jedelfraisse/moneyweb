@@ -90,6 +90,9 @@ public interface ICashFlowRepository
     /// <summary>Delete the pending payment(s) linked to a bill occurrence (by BillOccurrenceId).</summary>
     Task DeleteForOccurrenceAsync(int billOccurrenceId, int userId);
 
+    /// <summary>The pending payment(s) linked to a bill occurrence (by BillOccurrenceId).</summary>
+    Task<IEnumerable<CashFlowTransaction>> GetForOccurrenceAsync(int billOccurrenceId, int userId);
+
     /// <summary>
     /// A bill occurrence was edited: move its pending payment to the new pay date and, when given, set its amount
     /// (a positive payment amount; stored as an outflow). Finds the payment by BillOccurrenceId, or for older rows by
