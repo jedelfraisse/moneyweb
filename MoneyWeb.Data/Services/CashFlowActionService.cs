@@ -84,7 +84,7 @@ public class CashFlowActionService(
             snap.OccurrencesTouched = true;
             snap.LinkedOccurrenceId = occId;
             if (await billRepo.GetOccurrenceByIdAsync(occId, userId) is { } occ) snap.OccurrencesBefore = [occ];
-            if (clearing) await billRepo.ConfirmOccurrenceAsync(occId, userId, Math.Abs(tx.Amount));
+            if (clearing) await billRepo.ConfirmOccurrenceAsync(occId, userId, Math.Abs(tx.Amount), tx.TransactionDate);
             else await billRepo.DeleteOccurrenceAsync(occId, userId);
         }
         else if (tx.Category == TransactionCategory.Bill && tx.ReferenceId is { } billId)

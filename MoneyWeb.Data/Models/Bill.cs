@@ -141,6 +141,12 @@ public class BillOccurrence
     public BillOccurrenceStatus Status { get; set; }
     public DateOnly? PlannedPayDate { get; set; }
     public DateOnly? SubmittedDate { get; set; }
+
+    /// <summary>When it was paid: set once it's confirmed (the cleared entry's date, else the date it was sent).</summary>
+    public DateOnly? PaidDate { get; set; }
+
+    /// <summary>The bill's own invoice or statement number, when it has one.</summary>
+    public string? InvoiceNumber { get; set; }
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

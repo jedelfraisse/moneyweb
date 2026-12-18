@@ -205,7 +205,7 @@ else
                                         {
                                             <button class="btn btn-sm btn-outline-secondary me-1" title="Change date"
                                                     @onclick="() => _changingDateId = t.Id">📅</button>
-                                            <button class="btn btn-sm btn-outline-success me-1" title="Payment cleared/confirmed"
+                                            <button class="btn btn-sm btn-outline-success me-1" title="Transaction cleared/confirmed"
                                                     @onclick="() => BeginConfirm(t, true)">✓</button>
                                             <button class="btn btn-sm btn-outline-danger" title="Skip / remove this entry"
                                                     @onclick="() => BeginConfirm(t, false)">Skip</button>
@@ -460,7 +460,7 @@ else
                                                 <button class="btn btn-sm btn-outline-secondary me-1" title="Undo — back to pending"
                                                         @onclick="() => Unsubmit(t)">↩</button>
                                             }
-                                            <button class="btn btn-sm btn-outline-success me-1" title="Payment cleared/confirmed"
+                                            <button class="btn btn-sm btn-outline-success me-1" title="Transaction cleared/confirmed"
                                                     @onclick="() => BeginConfirm(t, true)">✓</button>
                                             <button class="btn btn-sm btn-outline-danger" title="Skip / remove this projected entry"
                                                     @onclick="() => BeginConfirm(t, false)">Skip</button>

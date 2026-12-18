@@ -141,15 +141,16 @@ public class BillRepository(string connectionString) : IBillRepository
             """, new { UserId = userId });
     }
 
-    public async Task ConfirmOccurrenceAsync(int id, int userId, decimal amount)
+    public async Task ConfirmOccurrenceAsync(int id, int userId, decimal amount, DateOnly? paidOn = null)
     {
         using var conn = Connect();
         await conn.ExecuteAsync(
             $"""
             UPDATE BillOccurrences SET
-                Status = {(int)BillOccurrenceStatus.Confirmed}, ActualAmount = COALESCE(ActualAmount, @Amount), UpdatedAt = GETUTCDATE()
+                Status = {(int)BillOccurrenceStatus.Confirmed}, ActualAmount = COALESCE(ActualAmount, @Amount),
+                PaidDate = COALESCE(PaidDate, @PaidOn, SubmittedDate, PlannedPayDate, CAST(GETDATE() AS date)), UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
-            """, new { Id = id, UserId = userId, Amount = amount });
+            """, new { Id = id, UserId = userId, Amount = amount, PaidOn = paidOn });
     }
 
     public async Task<int> CreateOccurrenceAsync(BillOccurrence occ)
@@ -158,9 +159,12 @@ public class BillRepository(string connectionString) : IBillRepository
         return await conn.ExecuteScalarAsync<int>(
             """
             INSERT INTO BillOccurrences
-                (BillId, UserId, Name, SinkingFundId, DueDate, EstimatedAmount, ActualAmount, Status, PlannedPayDate, SubmittedDate, Notes, CreatedAt, UpdatedAt)
+                (BillId, UserId, Name, SinkingFundId, DueDate, EstimatedAmount, ActualAmount, Status, PlannedPayDate, SubmittedDate,
+                 PaidDate, InvoiceNumber, Notes, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
-            VALUES (@BillId, @UserId, @Name, @SinkingFundId, @DueDate, @EstimatedAmount, @ActualAmount, @Status, @PlannedPayDate, @SubmittedDate, @Notes, GETUTCDATE(), GETUTCDATE())
+            VALUES (@BillId, @UserId, @Name, @SinkingFundId, @DueDate, @EstimatedAmount, @ActualAmount, @Status, @PlannedPayDate, @SubmittedDate,
+                    CASE WHEN @Status = 3 THEN COALESCE(@PaidDate, @SubmittedDate, @PlannedPayDate, CAST(GETDATE() AS date)) ELSE @PaidDate END,
+                    @InvoiceNumber, @Notes, GETUTCDATE(), GETUTCDATE())
             """, occ);
     }
 
@@ -171,7 +175,9 @@ public class BillRepository(string connectionString) : IBillRepository
             """
             UPDATE BillOccurrences SET
                 Name = @Name, DueDate = @DueDate, EstimatedAmount = @EstimatedAmount, ActualAmount = @ActualAmount,
-                Status = @Status, PlannedPayDate = @PlannedPayDate, SubmittedDate = @SubmittedDate, Notes = @Notes, UpdatedAt = GETUTCDATE()
+                Status = @Status, PlannedPayDate = @PlannedPayDate, SubmittedDate = @SubmittedDate,
+                PaidDate = CASE WHEN @Status = 3 THEN COALESCE(@PaidDate, @SubmittedDate, @PlannedPayDate, CAST(GETDATE() AS date)) ELSE NULL END,
+                InvoiceNumber = @InvoiceNumber, Notes = @Notes, UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """, occ);
     }
@@ -204,7 +210,9 @@ public class BillRepository(string connectionString) : IBillRepository
             UPDATE BillOccurrences SET
                 Status = @Status, SubmittedDate = @SubmittedDate,
                 PlannedPayDate = COALESCE(@NewPlannedPayDate, PlannedPayDate),
-                ActualAmount = COALESCE(CAST(@ActualAmount AS decimal(18, 2)), ActualAmount), UpdatedAt = GETUTCDATE()
+                ActualAmount = COALESCE(CAST(@ActualAmount AS decimal(18, 2)), ActualAmount),
+                PaidDate = CASE WHEN @Status = 3 THEN COALESCE(PaidDate, @SubmittedDate, PlannedPayDate, CAST(GETDATE() AS date)) ELSE NULL END,
+                UpdatedAt = GETUTCDATE()
             WHERE BillId = @BillId AND UserId = @UserId
               AND (PlannedPayDate = @PayDate OR (PlannedPayDate IS NULL AND DueDate = @PayDate))
             """,
@@ -217,14 +225,15 @@ public class BillRepository(string connectionString) : IBillRepository
         await conn.ExecuteAsync(
             $"""
             UPDATE BillOccurrences SET
-                Status = {(int)BillOccurrenceStatus.Confirmed}, ActualAmount = COALESCE(ActualAmount, @Amount), UpdatedAt = GETUTCDATE()
+                Status = {(int)BillOccurrenceStatus.Confirmed}, ActualAmount = COALESCE(ActualAmount, @Amount),
+                PaidDate = COALESCE(PaidDate, @PayDate), UpdatedAt = GETUTCDATE()
             WHERE BillId = @BillId AND UserId = @UserId AND Status <> {(int)BillOccurrenceStatus.Confirmed}
               AND (PlannedPayDate = @PayDate OR (PlannedPayDate IS NULL AND DueDate = @PayDate));
 
             IF @@ROWCOUNT = 0
                 INSERT INTO BillOccurrences
-                    (BillId, UserId, DueDate, EstimatedAmount, ActualAmount, Status, CreatedAt, UpdatedAt)
-                VALUES (@BillId, @UserId, @PayDate, @Amount, @Amount, {(int)BillOccurrenceStatus.Confirmed}, GETUTCDATE(), GETUTCDATE());
+                    (BillId, UserId, DueDate, EstimatedAmount, ActualAmount, Status, PaidDate, CreatedAt, UpdatedAt)
+                VALUES (@BillId, @UserId, @PayDate, @Amount, @Amount, {(int)BillOccurrenceStatus.Confirmed}, @PayDate, GETUTCDATE(), GETUTCDATE());
             """,
             new { BillId = billId, UserId = userId, PayDate = payDate, Amount = amount });
     }

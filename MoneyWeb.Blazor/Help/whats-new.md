@@ -62,6 +62,9 @@ These are on the list. Plans can change, and there are no dates yet.
 - **Posting a check in steps,** once MoneyWeb keeps tax information: first it's posted to the account, then you enter
   what the check stub says (taxes withheld and the like), then you see the set-aside transfers it makes, if any.
 - **Bank account history.** Keep cleared transactions as a record, and download them.
+- **Login links and official companies.** A link to each bill's, debt's and fund's login page. Pick the company from a
+  list of official companies (built up and checked over time, never complete) that says what each one offers to
+  connect to, like amount owed and due date, so those can fill themselves in later.
 - **Bring in your bank's transactions,** by importing a file from your bank and later by connecting the bank directly,
   so entries that went through clear themselves.
 - **Find regular payments and recurring bills** in that history, so setting up bills takes a few clicks.
@@ -80,6 +83,9 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **Paid bills are history.** Open a bill on **[Bills](/bills)** and paid ones are listed apart, under **History**: just
+  the date it was paid, the amount, and its bill or invoice number if you add one. Bills still to pay stay on top with
+  their due and pay dates.
 - **Sinking funds filled check by check.** A fund kept in savings (or any account no check lands in) no longer waits
   for a transfer on the 1st: each check moves its share there on payday, by the same split as your bills. Skip a move
   and later checks catch up so the fund is full in time. Clearing a move adds it to what the fund has saved.

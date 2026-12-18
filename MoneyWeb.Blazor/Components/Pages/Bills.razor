@@ -213,6 +213,8 @@ else
                                         }
                                         else
                                         {
+                                            @if (occs.Any(o => o.Status != BillOccurrenceStatus.Confirmed))
+                                            {
                                             <table class="table table-sm mb-0">
                                                 <thead>
                                                     <tr>
@@ -222,7 +224,7 @@ else
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    @foreach (var occ in occs)
+                                                    @foreach (var occ in occs.Where(o => o.Status != BillOccurrenceStatus.Confirmed))
                                                     {
                                                         <tr>
                                                             <td>@occ.DueDate.ToString("MMM d, yyyy")</td>
@@ -249,6 +251,9 @@ else
                                                     }
                                                 </tbody>
                                             </table>
+                                            }
+                                            <BillHistory Paid="occs.Where(o => o.Status == BillOccurrenceStatus.Confirmed).ToList()"
+                                                         OnDelete="o => _deletingOccurrence = o" OnChanged="() => LoadOccurrences(bill.Id)" />
                                         }
                                     </div>
                                 </td>
@@ -320,6 +325,8 @@ else
                                         }
                                         else
                                         {
+                                            @if (occs.Any(o => o.Status != BillOccurrenceStatus.Confirmed))
+                                            {
                                             <table class="table table-sm mb-0">
                                                 <thead>
                                                     <tr>
@@ -329,7 +336,7 @@ else
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    @foreach (var occ in occs)
+                                                    @foreach (var occ in occs.Where(o => o.Status != BillOccurrenceStatus.Confirmed))
                                                     {
                                                         <tr>
                                                             <td>@occ.DueDate.ToString("MMM d, yyyy")</td>
@@ -355,6 +362,9 @@ else
                                                     }
                                                 </tbody>
                                             </table>
+                                            }
+                                            <BillHistory Paid="occs.Where(o => o.Status == BillOccurrenceStatus.Confirmed).ToList()"
+                                                         OnDelete="o => _deletingOccurrence = o" OnChanged="() => LoadOccurrences(bill.Id)" />
                                         }
                                     </div>
                                 </td>
@@ -552,6 +562,10 @@ else
                                 <input class="form-control" type="number" step="0.01" min="0"
                                        @bind="_occActualAmount" />
                             </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Bill / Invoice # <span class="text-muted small">(optional)</span></label>
+                            <input class="form-control" type="text" maxlength="100" @bind="_editingOcc!.InvoiceNumber" />
                         </div>
                         @if (!isOneOff)
                         {
@@ -991,7 +1005,7 @@ else
             Id = occ.Id, BillId = occ.BillId, UserId = occ.UserId, BillName = occ.BillName, Name = occ.Name,
             SinkingFundId = occ.SinkingFundId, DueDate = occ.DueDate, PlannedPayDate = occ.PlannedPayDate,
             EstimatedAmount = occ.EstimatedAmount, ActualAmount = occ.ActualAmount, Status = occ.Status,
-            SubmittedDate = occ.SubmittedDate, Notes = occ.Notes
+            SubmittedDate = occ.SubmittedDate, PaidDate = occ.PaidDate, InvoiceNumber = occ.InvoiceNumber, Notes = occ.Notes
         };
         // Remember where its cash-flow payment sits now, so saving can move it along with the edit.
         _occOriginalPayDate = occ.PlannedPayDate ?? occ.DueDate;
