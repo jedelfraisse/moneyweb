@@ -51,9 +51,11 @@ with an emailed code or link (no password), and **Catch up** to clear out old en
 
 These are on the list. Plans can change, and there are no dates yet.
 
-- **Back up your data and bring it back in.** Download everything you've entered (accounts, income, bills, debts,
-  sinking funds, the plan's choices) as one file, and load that file into MoneyWeb again. It's what you'd use if a
-  major change ever needs a reset, and it's handy as your own copy anytime.
+- **See your data, back it up, and bring it back in.** One place on your **Account** page that shows everything
+  MoneyWeb keeps about you (accounts, income, bills, debts, sinking funds, the plan's choices, your sign-in details).
+  Download all of it as one file, and load that file into MoneyWeb again. **Delete My Data** will offer the download
+  first, so nothing is deleted before you've had the chance to keep a copy. It's also what you'd use if a major change
+  ever needs a reset.
 - **Plan a check ahead of time.** Say what a check is for before it comes, in amounts: from a one-time bonus, say,
   $1,000 to a credit card and $500 to a savings fund, and the same for regular paychecks. Its card shows them, and cash
   flow gets them as payments on the day it comes.
