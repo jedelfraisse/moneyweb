@@ -7,8 +7,9 @@ order: 1
 MoneyWeb is a household money planner. It's built to help you stop living paycheck to paycheck: see exactly what each
 check has to cover, how much you can really spend, and how to get out of debt faster.
 
-> **Early development.** MoneyWeb is still being built. We try hard to keep your data, but a change may occasionally
-> need a full reset without notice. Please don't rely on it as your only record of important financial information.
+> **Ongoing development.** MoneyWeb is still growing. No full reset is planned. If a major change ever needs one,
+> everyone using the site will get a notice ahead of time to back up their data, and can bring it back in afterward.
+> Please don't rely on it as your only record of important financial information.
 
 ## What MoneyWeb does today
 
@@ -50,6 +51,9 @@ with an emailed code or link (no password), and **Catch up** to clear out old en
 
 These are on the list. Plans can change, and there are no dates yet.
 
+- **Back up your data and bring it back in.** Download everything you've entered (accounts, income, bills, debts,
+  sinking funds, the plan's choices) as one file, and load that file into MoneyWeb again. It's what you'd use if a
+  major change ever needs a reset, and it's handy as your own copy anytime.
 - **Plan a check ahead of time.** Say what a check is for before it comes, in amounts: from a one-time bonus, say,
   $1,000 to a credit card and $500 to a savings fund, and the same for regular paychecks. Its card shows them, and cash
   flow gets them as payments on the day it comes.
