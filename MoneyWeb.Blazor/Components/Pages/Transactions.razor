@@ -229,7 +229,28 @@ else
     else
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var todayMarkerInserted = false;
+        var searching = !string.IsNullOrWhiteSpace(_search);
+        var todayMarkerInserted = searching; // no Today line among search results
+        var matchCount = searching ? _months.Sum(m => m.Rows.Count(Matches)) : 0;
+
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <div class="input-group input-group-sm" style="max-width:360px">
+                <span class="input-group-text">🔍</span>
+                <input class="form-control" type="search" placeholder="Search description or amount"
+                       @bind="_search" @bind:event="oninput" aria-label="Search description or amount" />
+                @if (searching)
+                {
+                    <button class="btn btn-outline-secondary" title="Clear search" @onclick="() => _search = string.Empty">✕</button>
+                }
+            </div>
+            @if (searching)
+            {
+                <span class="small text-muted">
+                    @(matchCount == 0 ? "No matches" : $"{matchCount} match{(matchCount == 1 ? "" : "es")}").
+                    Running balances are still for the whole account.
+                </span>
+            }
+        </div>
 
         <div class="table-responsive">
             <table class="table table-hover align-middle">
@@ -249,12 +270,12 @@ else
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var month in _months)
+                    @foreach (var month in _months.Where(m => !searching || m.Rows.Any(Matches)))
                     {
                         <tr class="table-dark text-white">
                             <td colspan="@Cols" class="fw-bold">@month.Label</td>
                         </tr>
-                        @foreach (var row in month.Rows)
+                        @foreach (var row in month.Rows.Where(r => !searching || Matches(r)))
                         {
                             var t = row.Transaction;
                             if (!todayMarkerInserted && t.TransactionDate >= today)
@@ -448,13 +469,16 @@ else
                                 </td>
                             </tr>
                         }
-                        <tr class="table-secondary text-muted small">
-                            <td colspan="2" class="ps-3">@month.Label net</td>
-                            <td class="text-end fw-semibold @(month.Subtotal >= 0 ? "text-success" : "text-danger")">
-                                @month.Subtotal.ToString("C")
-                            </td>
-                            <td colspan="@(Cols - 3)"></td>
-                        </tr>
+                        @if (!searching)
+                        {
+                            <tr class="table-secondary text-muted small">
+                                <td colspan="2" class="ps-3">@month.Label net</td>
+                                <td class="text-end fw-semibold @(month.Subtotal >= 0 ? "text-success" : "text-danger")">
+                                    @month.Subtotal.ToString("C")
+                                </td>
+                                <td colspan="@(Cols - 3)"></td>
+                            </tr>
+                        }
                     }
                     @if (!todayMarkerInserted)
                     {
@@ -672,6 +696,26 @@ else
         <td class="text-end text-info-emphasis">@reserved.ToString("C")</td>
         <td class="text-end @(available < 0 ? "text-danger fw-bold" : "")">@available.ToString("C")</td>
     };
+    private string _search = string.Empty;
+
+    /// <summary>
+    /// A row matches the search when its description contains it, or its amount does: "206" finds $206.31, and
+    /// "$1,019.50", "1019.5" or "-45" work as typed ($, commas and the sign are ignored for amounts).
+    /// </summary>
+    private bool Matches(TransactionRow row)
+    {
+        var q = _search.Trim();
+        if (q.Length == 0) return true;
+        var t = row.Transaction;
+        if (t.Description?.Contains(q, StringComparison.OrdinalIgnoreCase) == true) return true;
+
+        var digits = q.Replace("$", "").Replace(",", "").Replace("-", "").Replace("+", "").Trim();
+        if (digits.Length == 0 || !decimal.TryParse(digits, System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out _)) return false;
+        var amount = row.IsReserveEntry ? Math.Abs(row.ReserveChange) : Math.Abs(t.Amount);
+        return amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).Contains(digits.TrimEnd('.'), StringComparison.Ordinal);
+    }
+
     private record MonthGroup(string Label, List<TransactionRow> Rows, decimal Subtotal);
 
     protected override async Task OnInitializedAsync()
