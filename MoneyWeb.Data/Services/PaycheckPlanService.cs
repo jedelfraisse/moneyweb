@@ -275,7 +275,8 @@ public interface IPaycheckPlanService
 
     /// <summary>Puts a suggested move into cash flow for today: out of one account and into the other, as two pending
     /// entries the user clears once the transfer is made.</summary>
-    Task AddMoveAsync(int userId, SuggestedMove move, DateOnly date);
+    /// <summary>Adds a suggested move to cash flow as a transfer: taken out on one day, put in on that day or later.</summary>
+    Task AddMoveAsync(int userId, SuggestedMove move, DateOnly takeOut, DateOnly? putIn = null);
 }
 
 /// <summary>
@@ -522,21 +523,14 @@ public class PaycheckPlanService(
         return PlanTimeline.Build(today, to, timelineAccounts, pending, plan, PlanTimeline.FundsAsEnvelopes(funds, coming, poolIds, fundBills));
     }
 
-    public async Task AddMoveAsync(int userId, SuggestedMove move, DateOnly date)
+    public async Task AddMoveAsync(int userId, SuggestedMove move, DateOnly takeOut, DateOnly? putIn = null)
     {
         if (move.Amount <= 0 || move.FromAccountId == move.ToAccountId) return;
         var accounts = (await accountRepo.GetAllAsync(userId)).ToDictionary(a => a.Id);
         if (!accounts.TryGetValue(move.FromAccountId, out var from) || !accounts.TryGetValue(move.ToAccountId, out var to)) return;
-        await cfRepo.InsertManualAsync(new CashFlowTransaction
-        {
-            UserId = userId, BankAccountId = from.Id, TransactionDate = date, Amount = -move.Amount,
-            Description = $"Move to {to.Name}", Category = TransactionCategory.Other, IsProjected = true
-        });
-        await cfRepo.InsertManualAsync(new CashFlowTransaction
-        {
-            UserId = userId, BankAccountId = to.Id, TransactionDate = date, Amount = move.Amount,
-            Description = $"Moved from {from.Name}", Category = TransactionCategory.Other, IsProjected = true
-        });
+        var (outSide, inSide) = Transfers.Pair(userId, from, to, takeOut, putIn is { } p && p > takeOut ? p : takeOut, move.Amount, null);
+        await cfRepo.InsertManualAsync(outSide);
+        await cfRepo.InsertManualAsync(inSide);
     }
 
     public static HashSet<int> SetAsideAccountIds(IEnumerable<BankAccount> accounts) =>
@@ -878,14 +872,17 @@ public class PaycheckPlanService(
         var result = new List<CashFlowTransaction>();
         foreach (var m in PlanMoves(incomes, obligations, plannedMonthlyIncome, today, to, cash, handled).Where(m => m.Amount > 0 && !m.IsReserve))
         {
+            var transferId = Guid.NewGuid();
             result.Add(new CashFlowTransaction
             {
+                TransferId = transferId,
                 UserId = userId, BankAccountId = m.FromAccountId, TransactionDate = m.Date,
                 Description = MoveOutDescription(m.IncomeName, accountNames.GetValueOrDefault(m.AccountId, "set-aside account")),
                 Amount = -m.Amount, Category = TransactionCategory.SetAsideTransfer, ReferenceId = m.IncomeId, IsProjected = true
             });
             result.Add(new CashFlowTransaction
             {
+                TransferId = transferId,
                 UserId = userId, BankAccountId = m.AccountId, TransactionDate = m.Date,
                 Description = MoveInDescription(m.IncomeName), Amount = m.Amount,
                 Category = TransactionCategory.SetAsideTransfer, ReferenceId = m.IncomeId, IsProjected = true

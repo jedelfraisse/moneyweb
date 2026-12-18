@@ -189,7 +189,7 @@ else
                                     @if (acct.Balance < acct.KeepAtLeast) { <span class="text-danger">: @((acct.KeepAtLeast - acct.Balance).ToString("C")) under now</span> }
                                 </div>
                             }
-                            @foreach (var billName in rows.Where(r => r.AccountId == acct.Id && r.IsOut && !r.IsTransfer && !r.IsSpending
+                            @foreach (var billName in rows.Where(r => r.AccountId == acct.Id && r.IsOut && !r.IsTransfer && !r.IsMove && !r.IsSpending
                                                                       && r.Category is TransactionCategory.Bill or TransactionCategory.DebtPayment or TransactionCategory.SinkingFundPayment)
                                                           .Select(r => Short(r.Description)).Distinct())
                             {
@@ -269,7 +269,7 @@ else
                                 <td class="text-muted">@m.Reason</td>
                                 <td class="text-end">
                                     <button class="btn btn-sm btn-outline-success text-nowrap" disabled="@_busy" @onclick="() => AddMoveAsync(m)"
-                                            title="Adds the move to both accounts' cash flow for today. Make the transfer at your bank, then clear both entries.">
+                                            title="Adds the move as a transfer: out on the take-out date, in on the put-in date. Mark it sent once you've made it at your bank.">
                                         Add to cash flow
                                     </button>
                                 </td>
@@ -277,8 +277,15 @@ else
                         }
                     </tbody>
                 </table>
-                <div class="small text-muted">
-                    "Add to cash flow" puts the move in both accounts for today. Make the transfer at your bank, then clear both entries.
+                <div class="small text-muted d-flex flex-wrap align-items-center gap-2">
+                    <span>"Add to cash flow" adds it as a transfer:</span>
+                    <label class="d-flex align-items-center gap-1">taken out
+                        <input type="date" class="form-control form-control-sm" style="width:145px" @bind="_moveOut" @bind:format="yyyy-MM-dd" />
+                    </label>
+                    <label class="d-flex align-items-center gap-1">put in
+                        <input type="date" class="form-control form-control-sm" style="width:145px" @bind="_moveIn" @bind:format="yyyy-MM-dd" />
+                    </label>
+                    <span>(a transfer can take a few days to land).</span>
                 </div>
             </div></div>
         }
@@ -352,7 +359,11 @@ else
                                 <td class="text-nowrap">@r.Date.ToString("MMM d")@(r.IsPastDue ? " (overdue)" : "")</td>
                                 <td>
                                     @Short(r.Description)
-                                    @if (!r.IsSpending && r.Amount < 0)
+                                    @if (r.IsMove)
+                                    {
+                                        <span class="badge bg-info-subtle text-info-emphasis ms-1">⇄ transfer</span>
+                                    }
+                                    else if (!r.IsSpending && r.Amount < 0)
                                     {
                                         <span class="badge @(r.IsAuto ? "bg-light text-dark border" : "bg-warning-subtle text-warning-emphasis") ms-1">@(r.IsAuto ? "auto" : "you pay")</span>
                                     }
@@ -680,10 +691,13 @@ else
         _timeline = await PlanSvc.GetTimelineAsync(UserId, _plan);
     }
 
+    private DateOnly _moveOut = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly _moveIn = DateOnly.FromDateTime(DateTime.Today);
+
     private async Task AddMoveAsync(SuggestedMove move)
     {
         _busy = true;
-        await PlanSvc.AddMoveAsync(UserId, move, DateOnly.FromDateTime(DateTime.Today));
+        await PlanSvc.AddMoveAsync(UserId, move, _moveOut, _moveIn < _moveOut ? _moveOut : _moveIn);
         await LoadAsync();
         _busy = false;
     }

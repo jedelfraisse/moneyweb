@@ -26,6 +26,9 @@ public record TimelineRow(DateOnly Date, int AccountId, string Description, deci
 {
     public bool IsOut => Amount < 0;
     public bool IsTransfer => Category is TransactionCategory.SetAsideTransfer;
+
+    /// <summary>A transfer you made or scheduled between your own accounts (each side shows on its own day).</summary>
+    public bool IsMove => Category is TransactionCategory.Transfer;
 }
 
 /// <summary>Now until the first check, or one check until the next.</summary>
@@ -257,7 +260,7 @@ public class PlanTimeline
             var nowLeft = account.Balance - account.KeepAtLeast;
             var seen = new HashSet<string>();
             foreach (var r in periods.SelectMany(p => p.CheckRows.Concat(p.Rows))
-                         .Where(r => r.AccountId == account.Id && r.IsOut && !r.IsTransfer && !r.IsSpending))
+                         .Where(r => r.AccountId == account.Id && r.IsOut && !r.IsTransfer && !r.IsMove && !r.IsSpending))
             {
                 var amount = -r.Amount;
                 var hasNow = Math.Clamp(nowLeft, 0, amount);

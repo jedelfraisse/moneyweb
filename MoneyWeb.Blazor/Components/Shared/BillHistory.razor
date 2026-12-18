@@ -1,0 +1,78 @@
+@using MoneyWeb.Data.Models
+@using MoneyWeb.Data.Repositories.Interfaces
+@inject IBillRepository BillRepo
+
+@* A bill's paid occurrences as history: when it was paid, how much, and its invoice number. Nothing left to do. *@
+@if (Paid.Count > 0)
+{
+    <div class="small fw-semibold text-muted mt-2 mb-1">History <span class="fw-normal">· paid, nothing left to do</span></div>
+    <table class="table table-sm mb-0 text-muted">
+        <thead>
+            <tr><th>Paid On</th><th class="text-end">Amount Paid</th><th>Bill / Invoice #</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var occ in Paid.OrderByDescending(o => o.PaidDate ?? o.DueDate))
+            {
+                if (_editingId == occ.Id)
+                {
+                    <tr>
+                        <td><input class="form-control form-control-sm" type="date" style="max-width:160px" @bind="_date" @bind:format="yyyy-MM-dd" /></td>
+                        <td class="text-end">
+                            <div class="input-group input-group-sm ms-auto" style="max-width:140px">
+                                <span class="input-group-text">$</span>
+                                <input class="form-control" type="number" step="0.01" min="0" @bind="_amount" />
+                            </div>
+                        </td>
+                        <td><input class="form-control form-control-sm" maxlength="100" placeholder="optional" @bind="_invoice" /></td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-sm btn-success me-1" @onclick="() => SaveAsync(occ)">Save</button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => _editingId = null">Cancel</button>
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    <tr>
+                        <td>@((occ.PaidDate ?? occ.DueDate).ToString("MMM d, yyyy"))</td>
+                        <td class="text-end">@((occ.ActualAmount ?? occ.EstimatedAmount).ToString("C"))</td>
+                        <td>@(string.IsNullOrWhiteSpace(occ.InvoiceNumber) ? "—" : occ.InvoiceNumber)</td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => Edit(occ)">Edit</button>
+                            <button class="btn btn-sm btn-outline-danger" title="Delete this record" @onclick="() => OnDelete.InvokeAsync(occ)">✕</button>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<BillOccurrence> Paid { get; set; } = [];
+    [Parameter] public EventCallback<BillOccurrence> OnDelete { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private int? _editingId;
+    private DateOnly _date;
+    private decimal _amount;
+    private string? _invoice;
+
+    private void Edit(BillOccurrence occ)
+    {
+        _editingId = occ.Id;
+        _date = occ.PaidDate ?? occ.DueDate;
+        _amount = occ.ActualAmount ?? occ.EstimatedAmount;
+        _invoice = occ.InvoiceNumber;
+    }
+
+    /// <summary>Corrects the record only: the payment already cleared, so cash flow isn't touched.</summary>
+    private async Task SaveAsync(BillOccurrence occ)
+    {
+        occ.PaidDate = _date;
+        if (_amount > 0) occ.ActualAmount = _amount;
+        occ.InvoiceNumber = string.IsNullOrWhiteSpace(_invoice) ? null : _invoice.Trim();
+        await BillRepo.UpdateOccurrenceAsync(occ);
+        _editingId = null;
+        await OnChanged.InvokeAsync();
+    }
+}

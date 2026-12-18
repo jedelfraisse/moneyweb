@@ -105,17 +105,17 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
         const string sql = """
             INSERT INTO CashFlowTransactions
                 (UserId, BankAccountId, TransactionDate, Description, Amount, Category,
-                 ReferenceId, DebtGroupId, IsProjected, IsManualOverride, IsAutoDraft, GeneratedByStrategy, CreatedAt, UpdatedAt)
+                 ReferenceId, DebtGroupId, IsProjected, IsManualOverride, IsAutoDraft, GeneratedByStrategy, TransferId, CreatedAt, UpdatedAt)
             VALUES
                 (@UserId, @BankAccountId, @TransactionDate, @Description, @Amount, @Category,
-                 @ReferenceId, @DebtGroupId, 1, 0, @IsAutoDraft, @GeneratedByStrategy, GETUTCDATE(), GETUTCDATE())
+                 @ReferenceId, @DebtGroupId, 1, 0, @IsAutoDraft, @GeneratedByStrategy, @TransferId, GETUTCDATE(), GETUTCDATE())
             """;
         foreach (var t in transactions)
             await conn.ExecuteAsync(sql, new
             {
                 t.UserId, t.BankAccountId, t.TransactionDate, t.Description,
                 t.Amount, Category = (int)t.Category, t.ReferenceId, t.DebtGroupId,
-                t.IsAutoDraft,
+                t.IsAutoDraft, t.TransferId,
                 GeneratedByStrategy = t.GeneratedByStrategy.HasValue ? (int?)t.GeneratedByStrategy.Value : null
             }, tx);
         tx.Commit();
@@ -184,15 +184,15 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
             INSERT INTO CashFlowTransactions
                 (UserId, BankAccountId, TransactionDate, Description, Amount, Category,
                  ReferenceId, DebtGroupId, IsProjected, IsManualOverride, IsAutoDraft, IsSubmitted,
-                 GeneratedByStrategy, CreatedAt, UpdatedAt)
+                 GeneratedByStrategy, TransferId, CreatedAt, UpdatedAt)
             VALUES
                 (@UserId, @BankAccountId, @TransactionDate, @Description, @Amount, @Category,
-                 NULL, NULL, 1, 0, 0, 0,
-                 NULL, GETUTCDATE(), GETUTCDATE())
+                 NULL, NULL, 1, 0, 0, @IsSubmitted,
+                 NULL, @TransferId, GETUTCDATE(), GETUTCDATE())
             """, new
         {
             t.UserId, t.BankAccountId, t.TransactionDate, t.Description,
-            t.Amount, Category = (int)t.Category
+            t.Amount, Category = (int)t.Category, t.IsSubmitted, t.TransferId
         });
     }
 
@@ -413,6 +413,14 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
           )
         """;
 
+    public async Task<IEnumerable<CashFlowTransaction>> GetTransferSidesAsync(Guid transferId, int userId)
+    {
+        using var conn = Connect();
+        return await conn.QueryAsync<CashFlowTransaction>(
+            "SELECT * FROM CashFlowTransactions WHERE UserId = @UserId AND TransferId = @TransferId",
+            new { UserId = userId, TransferId = transferId });
+    }
+
     public async Task<int> RestoreAsync(CashFlowTransaction t)
     {
         using var conn = Connect();
@@ -421,17 +429,17 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
             INSERT INTO CashFlowTransactions
                 (UserId, BankAccountId, TransactionDate, Description, Amount, Category, ReferenceId, DebtGroupId,
                  BillOccurrenceId, IsProjected, IsSubmitted, IsManualOverride, IsAutoDraft, IsExtraPayment, ExtraPaymentKind,
-                 GeneratedByStrategy, MovedFromAccountId, WasManualBeforeMove, CreatedAt, UpdatedAt)
+                 GeneratedByStrategy, MovedFromAccountId, WasManualBeforeMove, TransferId, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES
                 (@UserId, @BankAccountId, @TransactionDate, @Description, @Amount, @Category, @ReferenceId, @DebtGroupId,
                  @BillOccurrenceId, @IsProjected, @IsSubmitted, @IsManualOverride, @IsAutoDraft, @IsExtraPayment, @ExtraPaymentKind,
-                 @GeneratedByStrategy, @MovedFromAccountId, @WasManualBeforeMove, GETUTCDATE(), GETUTCDATE())
+                 @GeneratedByStrategy, @MovedFromAccountId, @WasManualBeforeMove, @TransferId, GETUTCDATE(), GETUTCDATE())
             """, new
             {
                 t.UserId, t.BankAccountId, t.TransactionDate, t.Description, t.Amount, Category = (int)t.Category,
                 t.ReferenceId, t.DebtGroupId, t.BillOccurrenceId, t.IsProjected, t.IsSubmitted, t.IsManualOverride,
-                t.IsAutoDraft, t.IsExtraPayment, t.MovedFromAccountId, t.WasManualBeforeMove,
+                t.IsAutoDraft, t.IsExtraPayment, t.MovedFromAccountId, t.WasManualBeforeMove, t.TransferId,
                 ExtraPaymentKind = t.ExtraPaymentKind.HasValue ? (int?)t.ExtraPaymentKind.Value : null,
                 GeneratedByStrategy = t.GeneratedByStrategy.HasValue ? (int?)t.GeneratedByStrategy.Value : null
             });

@@ -7,8 +7,9 @@ order: 1
 MoneyWeb is a household money planner. It's built to help you stop living paycheck to paycheck: see exactly what each
 check has to cover, how much you can really spend, and how to get out of debt faster.
 
-> **Early development.** MoneyWeb is still being built. We try hard to keep your data, but a change may occasionally
-> need a full reset without notice. Please don't rely on it as your only record of important financial information.
+> **Ongoing development.** MoneyWeb is still growing. No full reset is planned. If a major change ever needs one,
+> everyone using the site will get a notice ahead of time to back up their data, and can bring it back in afterward.
+> Please don't rely on it as your only record of important financial information.
 
 ## What MoneyWeb does today
 
@@ -50,12 +51,20 @@ with an emailed code or link (no password), and **Catch up** to clear out old en
 
 These are on the list. Plans can change, and there are no dates yet.
 
+- **See your data, back it up, and bring it back in.** One place on your **Account** page that shows everything
+  MoneyWeb keeps about you (accounts, income, bills, debts, sinking funds, the plan's choices, your sign-in details).
+  Download all of it as one file, and load that file into MoneyWeb again. **Delete My Data** will offer the download
+  first, so nothing is deleted before you've had the chance to keep a copy. It's also what you'd use if a major change
+  ever needs a reset.
 - **Plan a check ahead of time.** Say what a check is for before it comes, in amounts: from a one-time bonus, say,
   $1,000 to a credit card and $500 to a savings fund, and the same for regular paychecks. Its card shows them, and cash
   flow gets them as payments on the day it comes.
 - **Posting a check in steps,** once MoneyWeb keeps tax information: first it's posted to the account, then you enter
   what the check stub says (taxes withheld and the like), then you see the set-aside transfers it makes, if any.
 - **Bank account history.** Keep cleared transactions as a record, and download them.
+- **Login links and official companies.** A link to each bill's, debt's and fund's login page. Pick the company from a
+  list of official companies (built up and checked over time, never complete) that says what each one offers to
+  connect to, like amount owed and due date, so those can fill themselves in later.
 - **Bring in your bank's transactions,** by importing a file from your bank and later by connecting the bank directly,
   so entries that went through clear themselves.
 - **Find regular payments and recurring bills** in that history, so setting up bills takes a few clicks.
@@ -74,6 +83,15 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **Transfers between your accounts.** **Add transaction** on an account now has **⇄ Transfer**: pick the from and to
+  accounts, the day it's taken out and the day it should land (a transfer can take a few business days). Both sides
+  stay pending until they happen. **📤 Sent** marks both on their way, **📅** changes either date, and **Skip** removes
+  both. Clearing the side taken out while the money is still on its way leaves the other side pending until it lands;
+  otherwise both clear together, and **Undo** puts them back. Payday set-aside transfers, a sinking fund's move to the
+  account that pays it, and the plan's suggested moves (now with their own dates) work the same way.
+- **Paid bills are history.** Open a bill on **[Bills](/bills)** and paid ones are listed apart, under **History**: just
+  the date it was paid, the amount, and its bill or invoice number if you add one. Bills still to pay stay on top with
+  their due and pay dates.
 - **Sinking funds filled check by check.** A fund kept in savings (or any account no check lands in) no longer waits
   for a transfer on the 1st: each check moves its share there on payday, by the same split as your bills. Skip a move
   and later checks catch up so the fund is full in time. Clearing a move adds it to what the fund has saved.

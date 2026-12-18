@@ -56,6 +56,10 @@ public class CashFlowUndoSnapshot
     /// cleared or skipped along with it.</summary>
     public CashFlowTransaction? PairedTransaction { get; set; }
 
+    /// <summary>The other side of a transfer, left pending because it was still processing, that clearing marked as on
+    /// its way (undo takes that back).</summary>
+    public int? PairMarkedSentId { get; set; }
+
     /// <summary>What clearing changed in sinking funds' saved amounts: a payday move into the account they're kept in
     /// adds to them, moving the money out to pay takes it off.</summary>
     public List<FundSavedChange> FundSaved { get; set; } = [];

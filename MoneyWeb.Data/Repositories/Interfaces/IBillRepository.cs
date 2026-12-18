@@ -18,7 +18,7 @@ public interface IBillRepository
     /// <summary>All occurrences (any status) that a sinking fund saved for, newest first.</summary>
     Task<IEnumerable<BillOccurrence>> GetOccurrencesForSinkingFundAsync(int userId);
     /// <summary>Mark one occurrence Confirmed (its payment cleared), keeping any actual amount already recorded.</summary>
-    Task ConfirmOccurrenceAsync(int id, int userId, decimal amount);
+    Task ConfirmOccurrenceAsync(int id, int userId, decimal amount, DateOnly? paidOn = null);
     Task<int> CreateOccurrenceAsync(BillOccurrence occurrence);
     Task UpdateOccurrenceAsync(BillOccurrence occurrence);
     Task DeleteOccurrenceAsync(int id, int userId);
