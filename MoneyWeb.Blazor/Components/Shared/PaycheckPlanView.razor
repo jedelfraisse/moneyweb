@@ -220,28 +220,37 @@ else
             <div class="card mb-3"><div class="card-body">
                 <h6 class="mb-2">Sinking funds <span class="text-muted small fw-normal">envelopes with a target and a date</span></h6>
                 <table class="table table-sm small align-middle mb-0">
-                    <thead><tr><th>Fund</th><th>Kept in</th><th class="text-center">Due</th><th class="text-end">Saved</th><th class="text-end">By the due date</th></tr></thead>
+                    <thead><tr><th>Fund</th><th>Kept in</th><th>Paid from</th><th class="text-center">Money needed</th><th class="text-end">Saved</th><th class="text-end">By then</th></tr></thead>
                     <tbody>
                         @foreach (var f in tl.FundEnvelopes)
                         {
                             var account = tl.Account(f.AccountId);
-                            <tr class="@(f.Short > 0 ? "table-danger" : "")">
+                            var payer = f.PayFromAccountId is { } pid ? tl.Account(pid) : null;
+                            var covered = f.Short > 0 && f.Note is not null && !f.NoteIsWarning;
+                            <tr class="@(f.Short > 0 ? (covered ? "table-warning" : "table-danger") : "")">
                                 <td><a href="/sinking-funds">@f.Name</a></td>
+                                <td>@(account?.Name ?? "—")</td>
                                 <td>
-                                    @(account?.Name ?? "—")
-                                    @if (account?.Role == TimelineRole.Savings) { <span class="text-warning-emphasis" title="Savings shouldn't pay bills">⚠</span> }
+                                    @(payer?.Name ?? account?.Name ?? "—")
+                                    @if ((payer ?? account)?.Role == TimelineRole.Savings) { <span class="text-warning-emphasis" title="Savings shouldn't pay bills: set Bill Paid From on the fund">⚠</span> }
                                 </td>
                                 <td class="text-center text-nowrap">@f.Due.ToString("MMM d, yyyy")</td>
                                 <td class="text-end">@f.HasNow.ToString("C") <span class="text-muted">of @f.Amount.ToString("C")</span></td>
                                 <td class="text-end">
-                                    @if (f.Short > 0) { <span class="text-danger fw-semibold">⚠ @f.Short.ToString("C") short</span> }
+                                    @if (f.Short > 0) { <span class="@(covered ? "text-warning-emphasis" : "text-danger") fw-semibold">⚠ @f.Short.ToString("C") short</span> }
                                     else { <span class="text-success">✓ full</span> }
                                 </td>
                             </tr>
+                            @if (f.Note is not null)
+                            {
+                                <tr class="@(f.NoteIsWarning ? "table-danger" : "table-warning")">
+                                    <td colspan="6" class="small @(f.NoteIsWarning ? "text-danger" : "")">↳ @f.Note</td>
+                                </tr>
+                            }
                         }
                     </tbody>
                 </table>
-                <div class="small text-muted mt-1">"By the due date" counts what's saved plus the contributions scheduled in cash flow before it.</div>
+                <div class="small text-muted mt-1">"By then" counts what's saved plus the payday moves (or contributions) scheduled in cash flow before the money is needed. A fund kept in savings is filled check by check; skipped moves are caught up by later checks.</div>
             </div></div>
         }
 

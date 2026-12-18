@@ -74,6 +74,15 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **Sinking funds filled check by check.** A fund kept in savings (or any account no check lands in) no longer waits
+  for a transfer on the 1st: each check moves its share there on payday, by the same split as your bills. Skip a move
+  and later checks catch up so the fund is full in time. Clearing a move adds it to what the fund has saved.
+- **Bill paid from.** A fund kept in savings can be paid from checking: set **Bill Paid From** on
+  **[Sinking Funds](/sinking-funds)**. Cash flow moves the saved money over 3 days before the due date, and the bill is
+  paid from checking. Savings has limited withdrawals and shouldn't pay bills. Funds already kept in savings are now
+  paid from their **Transfer From** account.
+- **No check left before a fund's bill.** When a fund is short and no check comes before the money is needed, the plan
+  says whether checking can pay the rest and still keep its minimum, or warns you that it can't.
 - **The plan as envelopes, check by check.** **[Plan](/plan)** now starts with **Right now**: what's in each account and
   what it's for (bills before the next check, spending money, the minimum you keep, and the **overage** nothing needs),
   each set-aside bill's envelope, and your sinking funds. Then **Check by check**: every check, its moves, and each

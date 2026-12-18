@@ -13,7 +13,8 @@ public enum TimelineRole
     Savings
 }
 
-public record TimelineAccount(int Id, string Name, TimelineRole Role, decimal Balance, decimal KeepAtLeast);
+/// <param name="InFunds">Money in the account that sinking funds have saved: not the account's own to move.</param>
+public record TimelineAccount(int Id, string Name, TimelineRole Role, decimal Balance, decimal KeepAtLeast, decimal InFunds = 0);
 
 /// <summary>One line of the timeline: a cash-flow entry, or the period's spending money.</summary>
 /// <param name="Had">For money going out: what the account had for it (above its minimum) just before.</param>
@@ -41,8 +42,12 @@ public record TimelinePeriod(DateOnly Start, DateOnly? NextCheck, IReadOnlyList<
 
 /// <summary>A bill's envelope in a set-aside account: its next payment, what's in the envelope now, and what it will
 /// have on the due date once the payday moves before it are in.</summary>
-/// <param name="IsFund">A sinking fund: HasNow is what's saved, ByDueDate adds the contributions scheduled before the due date.</param>
-public record Envelope(int AccountId, string Name, DateOnly Due, decimal Amount, decimal HasNow, decimal ByDueDate, bool IsFund = false)
+/// <param name="IsFund">A sinking fund: HasNow is what's saved, ByDueDate adds the contributions and payday moves
+/// scheduled before the due date. Due is when the money is needed: its bill's pay date once the bill is in.</param>
+/// <param name="PayFromAccountId">For a fund: the account the bill is paid from.</param>
+/// <param name="Note">For a fund short with no check left before it: whether the paying account can cover the rest.</param>
+public record Envelope(int AccountId, string Name, DateOnly Due, decimal Amount, decimal HasNow, decimal ByDueDate, bool IsFund = false,
+    int? PayFromAccountId = null, string? Note = null, bool NoteIsWarning = false)
 {
     public decimal Short => Math.Max(0, Amount - ByDueDate);
     public decimal ToFillNow => Math.Max(0, Amount - HasNow);
@@ -89,20 +94,53 @@ public class PlanTimeline
         ? a.SpendingShare
         : Math.Max(0, Math.Min(a.Spendable, a.SafeToSpend - a.BroughtOver));
 
-    /// <summary>Sinking funds as envelopes: what's saved, and what the contributions scheduled before the due date
-    /// (pending in cash flow) bring it to.</summary>
+    /// <summary>Sinking funds as envelopes (see <see cref="FundsAsEnvelopes"/>).</summary>
     public IReadOnlyList<Envelope> FundEnvelopes { get; init; } = [];
 
-    public static List<Envelope> FundsAsEnvelopes(IEnumerable<SinkingFund> funds, IEnumerable<CashFlowTransaction> pending) =>
-        funds.Where(f => f.IsActive && f.TargetAmount > 0)
-            .Select(f =>
+    /// <summary>Sinking funds as envelopes: what's saved, and what it will be by the time the money is needed — with the
+    /// contributions (pending in cash flow) scheduled before then, or for a fund filled check by check, the payday moves
+    /// into its account, shared over the funds there soonest due first.</summary>
+    /// <param name="pending">Pending contributions, and payday moves (set-aside transfers) into fund accounts.</param>
+    /// <param name="poolAccountIds">Accounts whose funds are filled by payday moves.</param>
+    /// <param name="bills">Fund bills that have come in: a bill still to pay sets when the money is needed.</param>
+    public static List<Envelope> FundsAsEnvelopes(IEnumerable<SinkingFund> funds, IEnumerable<CashFlowTransaction> pending,
+        IReadOnlySet<int>? poolAccountIds = null, IEnumerable<BillOccurrence>? bills = null)
+    {
+        var list = funds.Where(f => f.IsActive && f.TargetAmount > 0).ToList();
+        var rows = pending.ToList();
+        var billList = (bills ?? []).ToList();
+
+        DateOnly NeededOn(SinkingFund f) => FundMoves.NeededOn(f, billList);
+
+        var coming = new Dictionary<int, decimal>();
+        foreach (var pool in list.Where(f => f.BankAccountId is { } id && poolAccountIds?.Contains(id) == true && !f.SaveInSetAsideAccount)
+                     .GroupBy(f => f.BankAccountId!.Value))
+        {
+            var ordered = pool.OrderBy(NeededOn).ThenBy(f => f.Id).ToList();
+            foreach (var move in rows.Where(t => t.Category == TransactionCategory.SetAsideTransfer && t.Amount > 0 && t.BankAccountId == pool.Key)
+                         .OrderBy(t => t.TransactionDate))
             {
-                var coming = pending.Where(t => t.Category == TransactionCategory.SinkingFundContribution && t.ReferenceId == f.Id
-                                               && t.Amount > 0 && t.TransactionDate <= f.NextDueDate).Sum(t => t.Amount);
-                return new Envelope(f.BankAccountId ?? 0, f.Name, f.NextDueDate, f.TargetAmount, Math.Min(f.CurrentSaved, f.TargetAmount),
-                    Math.Min(f.TargetAmount, f.CurrentSaved + coming), IsFund: true);
+                var left = move.Amount;
+                foreach (var f in ordered.Where(f => NeededOn(f) > move.TransactionDate))   // a move that day is too late for it
+                {
+                    var take = Math.Min(left, Math.Max(0, f.TargetAmount - f.CurrentSaved - coming.GetValueOrDefault(f.Id)));
+                    coming[f.Id] = coming.GetValueOrDefault(f.Id) + take;
+                    left -= take;
+                    if (left <= 0) break;
+                }
+            }
+        }
+
+        return list.Select(f =>
+            {
+                var due = NeededOn(f);
+                var more = coming.GetValueOrDefault(f.Id) + rows.Where(t => t.Category == TransactionCategory.SinkingFundContribution && t.ReferenceId == f.Id
+                                                                           && t.Amount > 0 && t.TransactionDate <= due).Sum(t => t.Amount);
+                return new Envelope(f.BankAccountId ?? 0, f.Name, due, f.TargetAmount, Math.Min(f.CurrentSaved, f.TargetAmount),
+                    Math.Min(f.TargetAmount, f.CurrentSaved + more), IsFund: true, PayFromAccountId: f.PayingAccountId);
             })
             .OrderBy(e => e.Due).ToList();
+    }
 
     /// <summary>Builds the timeline from the accounts' pending cash flow and the paycheck plan.</summary>
     /// <param name="pending">Pending cash-flow entries of the accounts, overdue ones included. Excluded incomes and
@@ -254,7 +292,7 @@ public class PlanTimeline
             // Savings never pays bills: it's brought up to its minimum (as it is today), and the rest goes to the first one.
             foreach (var account in accounts.Where(a => a.Role == TimelineRole.Savings))
             {
-                var under = Math.Max(0, account.KeepAtLeast - account.Balance);
+                var under = Math.Max(0, account.KeepAtLeast - (account.Balance - account.InFunds));
                 var amount = Math.Min(Math.Floor(left), Math.Ceiling(under));
                 if (amount <= 0) continue;
                 suggestions.Add(new SuggestedMove(spend, account.Id, amount,
@@ -275,7 +313,7 @@ public class PlanTimeline
                 var deficit = keep[spend] - lowRow.BalancesAfter[spend];
                 foreach (var account in accounts.Where(a => a.Role == TimelineRole.Savings))
                 {
-                    var spare = Math.Max(0, account.Balance - account.KeepAtLeast);
+                    var spare = Math.Max(0, account.Balance - account.InFunds - account.KeepAtLeast);
                     var amount = Math.Min(spare, Math.Ceiling(deficit));
                     if (amount <= 0) continue;
                     suggestions.Add(new SuggestedMove(account.Id, spend, amount,
@@ -285,6 +323,18 @@ public class PlanTimeline
                 }
             }
         }
+
+        // ── Funds short with no check left before the money is needed: can the paying account cover the rest? ──
+        var funds = (fundEnvelopes ?? []).Select(e =>
+        {
+            if (e.Short <= 0 || e.PayFromAccountId is not { } payId || !ids.Contains(payId) || checks.Any(c => c.Date < e.Due)) return e;
+            var name = accounts.First(a => a.Id == payId).Name;
+            var low = periods.SelectMany(p => p.CheckRows.Concat(p.Rows)).Where(r => r.Date <= e.Due)
+                .Select(r => r.BalancesAfter[payId]).Append(opening[payId]).Min();
+            return low >= keep[payId]
+                ? e with { Note = $"No check comes before it: pay the {e.Short:C} it's short from {name}. It can cover it and still keep its {keep[payId]:C} minimum." }
+                : e with { Note = $"No check comes before it, and {name} can't cover the {e.Short:C} it's short: it drops to {low:C} by then.", NoteIsWarning = true };
+        }).ToList();
 
         return new PlanTimeline
         {
@@ -297,7 +347,7 @@ public class PlanTimeline
             SpendingNow = spendingNow,
             Overage = overage,
             Suggestions = suggestions,
-            FundEnvelopes = fundEnvelopes ?? []
+            FundEnvelopes = funds
         };
     }
 }

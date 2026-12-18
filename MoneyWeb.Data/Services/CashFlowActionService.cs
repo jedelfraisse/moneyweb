@@ -29,7 +29,9 @@ public class CashFlowActionService(
     IIncomeRepository incomeRepo,
     IBillRepository billRepo,
     IDebtRepository debtRepo,
-    IDebtProjectionService debtProjection) : ICashFlowActionService
+    IDebtProjectionService debtProjection,
+    ISinkingFundRepository fundRepo,
+    IBankAccountRepository accountRepo) : ICashFlowActionService
 {
     public Task<int> ClearAsync(CashFlowTransaction tx, int userId) => ApplyAsync(tx, userId, clearing: true);
 
@@ -102,6 +104,27 @@ public class CashFlowActionService(
             snap.PairedTransaction = PaycheckPlanService.TransferPair(
                 await cfRepo.GetForSourceAsync(transferIncomeId, userId, TransactionCategory.SetAsideTransfer), tx);
             if (snap.PairedTransaction is { } pair) await cfRepo.DeleteAsync(pair.Id, userId);
+            // Moved into an account sinking funds are kept in: the funds have that much more saved.
+            var moveIn = new[] { tx, snap.PairedTransaction }.FirstOrDefault(t => t is { Amount: > 0 });
+            if (clearing && moveIn is not null) await FillFundsAsync(moveIn, userId, snap);
+        }
+        else if (tx.Category == TransactionCategory.SinkingFundPayment && tx.ReferenceId is { } fundId)
+        {
+            // A fund's saved money moving to the account that pays the bill: two entries, both happen or neither does.
+            var pair = FundMoves.Pair(await cfRepo.GetForSourceAsync(fundId, userId, TransactionCategory.SinkingFundPayment), tx);
+            if (pair is not null)
+            {
+                snap.PairedTransaction = pair;
+                await cfRepo.DeleteAsync(pair.Id, userId);
+                var moveOut = tx.Amount < 0 ? tx : pair;
+                var fund = clearing ? (await fundRepo.GetAllAsync(userId, activeOnly: false)).FirstOrDefault(f => f.Id == fundId) : null;
+                var taken = fund is null || fund.BankAccountId != moveOut.BankAccountId ? 0 : Math.Min(-moveOut.Amount, fund.CurrentSaved);
+                if (taken > 0)
+                {
+                    await fundRepo.AdjustSavedAsync(fundId, userId, -taken);
+                    snap.FundSaved.Add(new FundSavedChange { FundId = fundId, Delta = -taken });
+                }
+            }
         }
 
         await cfRepo.DeleteAsync(tx.Id, userId);
@@ -151,6 +174,8 @@ public class CashFlowActionService(
 
         await cfRepo.RestoreAsync(tx);
         if (snap.PairedTransaction is { } pairedTx) await cfRepo.RestoreAsync(pairedTx);
+        foreach (var change in snap.FundSaved)
+            await fundRepo.AdjustSavedAsync(change.FundId, userId, -change.Delta);
 
         if (snap.DebtPaymentCleared && tx.ReferenceId is { } debtId)
         {
@@ -165,6 +190,22 @@ public class CashFlowActionService(
 
         var verb = log.Action == CashFlowAction.Cleared ? "Clearing" : "Skipping";
         return new UndoResult(true, $"{verb} \"{log.Description}\" was undone. It's pending again on {log.TransactionDate:MMM d}.");
+    }
+
+    /// <summary>A payday move into an account sinking funds are kept in, filled check by check: split over its funds,
+    /// soonest due first (see <see cref="FundMoves.Fill"/>).</summary>
+    private async Task FillFundsAsync(CashFlowTransaction moveIn, int userId, CashFlowUndoSnapshot snap)
+    {
+        var account = await accountRepo.GetByIdAsync(moveIn.BankAccountId, userId);
+        var planned = FundMoves.Planned(await incomeRepo.GetAllAsync(userId, activeOnly: true));
+        var funds = (await fundRepo.GetAllAsync(userId, activeOnly: true))
+            .Where(f => f.BankAccountId == moveIn.BankAccountId && FundMoves.FilledByPaydayMoves(f, account, planned)).ToList();
+        var bills = funds.Count == 0 ? [] : await billRepo.GetOccurrencesForSinkingFundAsync(userId);
+        foreach (var (fundId, amount) in FundMoves.Fill(funds, moveIn.Amount, moveIn.TransactionDate, bills))
+        {
+            await fundRepo.AdjustSavedAsync(fundId, userId, amount);
+            snap.FundSaved.Add(new FundSavedChange { FundId = fundId, Delta = amount });
+        }
     }
 
     private async Task<List<BillOccurrence>> OccurrencesOnAsync(int billId, int userId, DateOnly payDate) =>

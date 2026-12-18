@@ -52,6 +52,17 @@ public class CashFlowUndoSnapshot
     public int? LinkedOccurrenceId { get; set; }
     public List<BillOccurrence> OccurrencesBefore { get; set; } = [];
 
-    /// <summary>The other side of a set-aside transfer, cleared or skipped along with it.</summary>
+    /// <summary>The other side of a set-aside transfer (or of a sinking fund's move to the account that pays it),
+    /// cleared or skipped along with it.</summary>
     public CashFlowTransaction? PairedTransaction { get; set; }
+
+    /// <summary>What clearing changed in sinking funds' saved amounts: a payday move into the account they're kept in
+    /// adds to them, moving the money out to pay takes it off.</summary>
+    public List<FundSavedChange> FundSaved { get; set; } = [];
+}
+
+public class FundSavedChange
+{
+    public int FundId { get; set; }
+    public decimal Delta { get; set; }
 }
