@@ -330,6 +330,14 @@ public class CashFlowRepository(string connectionString) : ICashFlowRepository
                        NewDate = newPayDate, PaymentAmount = newPaymentAmount });
     }
 
+    public async Task<IEnumerable<CashFlowTransaction>> GetForOccurrenceAsync(int billOccurrenceId, int userId)
+    {
+        using var conn = Connect();
+        return await conn.QueryAsync<CashFlowTransaction>(
+            "SELECT * FROM CashFlowTransactions WHERE BillOccurrenceId = @OccId AND UserId = @UserId AND IsProjected = 1 ORDER BY TransactionDate, Id",
+            new { OccId = billOccurrenceId, UserId = userId });
+    }
+
     public async Task DeleteForOccurrenceAsync(int billOccurrenceId, int userId)
     {
         using var conn = Connect();

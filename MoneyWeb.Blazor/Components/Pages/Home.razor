@@ -223,14 +223,14 @@ else
                         else
                         {
                             <div class="fw-semibold">
-                                @next.Paycheck.Amount.ToString("C") → @((next.PayNowTotal + next.SetAsideTotal).ToString("C")) bills &amp; debts,
+                                @next.Paycheck.Amount.ToString("C") → @((next.PayNowTotal + next.SetAsideTotal - next.SpendingShare).ToString("C")) bills &amp; debts,
                                 @if (next.SafeToSpend < 0)
                                 {
                                     <span class="text-danger">@Math.Abs(next.SafeToSpend).ToString("C") short</span>
                                 }
                                 else
                                 {
-                                    <span class="@(next.HeldBack > 0 ? "text-warning-emphasis" : "text-success")">@next.Spendable.ToString("C") to spend</span>
+                                    <span class="@(next.HeldBack > 0 ? "text-warning-emphasis" : "text-success")">@((next.Spendable + next.SpendingShare).ToString("C")) to spend</span>
                                 }
                             </div>
                             @if (next.BroughtOver > 0)

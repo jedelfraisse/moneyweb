@@ -59,7 +59,10 @@ public enum DebtType
     AutoLoan = 3,
     StudentLoan = 4,
     PersonalLoan = 5,
-    LineOfCredit = 6
+    LineOfCredit = 6,
+    /// <summary>A bill paid in installments that starts over each term, e.g. an insurance premium split into monthly
+    /// payments that renews every 6 or 12 months.</summary>
+    InstallmentPlan = 7
 }
 
 public class Debt
@@ -155,6 +158,87 @@ public class Debt
         if (candidate >= earliest) return candidate;
         var next = earliest.AddMonths(1);
         return new DateOnly(next.Year, next.Month, Math.Min(day, DateTime.DaysInMonth(next.Year, next.Month)));
+    }
+
+    /// <summary>Installment plans: the day the next term starts (the policy's renewal date). Each later term starts
+    /// <see cref="TermMonths"/> after it.</summary>
+    public DateOnly? RenewalDate { get; set; }
+
+    /// <summary>Installment plans: how long a term is, in months (6 or 12 for most insurance).</summary>
+    public int? TermMonths { get; set; }
+
+    /// <summary>Installment plans: the expected total for the next term (the renewal premium), split into
+    /// <see cref="InstallmentsPerTerm"/> payments.</summary>
+    public decimal? RenewalPremium { get; set; }
+
+    /// <summary>Installment plans: payments per term. Null: one a month for the whole term.</summary>
+    public int? RenewalInstallments { get; set; }
+
+    public bool IsInstallmentPlan => DebtType == DebtType.InstallmentPlan;
+
+    /// <summary>An installment plan with enough set to project its next terms.</summary>
+    public bool HasRenewal => IsInstallmentPlan && RenewalDate is not null && TermMonths is > 0 && RenewalPremium is > 0;
+
+    /// <summary>Payments per term: as set, otherwise one a month for the term. Never more than the term's months.</summary>
+    public int InstallmentsPerTerm => Math.Clamp(RenewalInstallments ?? TermMonths ?? 1, 1, Math.Max(1, TermMonths ?? 1));
+
+    /// <summary>The regular payment of a renewed term: the premium split evenly (the last payment takes the cents).</summary>
+    public decimal RenewalInstallmentAmount => RenewalPremium is > 0 ? Math.Round(RenewalPremium.Value / InstallmentsPerTerm, 2) : 0m;
+
+    /// <summary>
+    /// The payments of the terms after the current one: each term starts on the renewal date (then every
+    /// <see cref="TermMonths"/> after), and its premium is paid in <see cref="InstallmentsPerTerm"/> monthly payments,
+    /// the first on the first payment day on or after the term starts. Fees due that month go with each payment, as
+    /// they do for the current term. Only payments from <paramref name="from"/> through <paramref name="to"/>.
+    /// The current term's balance is paid by the regular schedule; this is only what comes after it.
+    /// </summary>
+    public List<RenewalPayment> RenewalSchedule(DateOnly from, DateOnly to)
+    {
+        var result = new List<RenewalPayment>();
+        if (!HasRenewal) return result;
+        var term = TermMonths!.Value;
+        var count = InstallmentsPerTerm;
+        var each = RenewalInstallmentAmount;
+        for (var start = RenewalDate!.Value; start <= to; start = start.AddMonths(term))
+        {
+            var first = PaymentDayOfMonth is int day ? OnOrAfter(start, day) : start;
+            for (var i = 0; i < count; i++)
+            {
+                var date = PaymentDayOfMonth is int d ? OnDay(first.AddMonths(i), d) : first.AddMonths(i);
+                if (date > to) break;
+                if (date < from) continue;
+                var amount = i == count - 1 ? RenewalPremium!.Value - each * (count - 1) : each;
+                var fees = Fees.Where(f => f.IsActive && f.IsDueIn(date.Month)).Sum(f => f.Amount);
+                result.Add(new RenewalPayment(date, start, amount, fees));
+            }
+        }
+        return result;
+    }
+
+    private static DateOnly OnDay(DateOnly month, int day) =>
+        new(month.Year, month.Month, Math.Min(day, DateTime.DaysInMonth(month.Year, month.Month)));
+
+    private static DateOnly OnOrAfter(DateOnly from, int day)
+    {
+        var candidate = OnDay(from, day);
+        return candidate >= from ? candidate : OnDay(from.AddMonths(1), day);
+    }
+
+    /// <summary>
+    /// Start the next term once it's billed: the premium is added to what's left of this one, the regular payment
+    /// becomes the new term's installment (plus whatever is still owed from this term, spread over it), and the
+    /// renewal moves a term on. The premium given is kept as the estimate for the term after.
+    /// </summary>
+    public void StartNextTerm(decimal premium, int installments)
+    {
+        if (!IsInstallmentPlan || RenewalDate is null || TermMonths is not > 0 || premium <= 0) return;
+        installments = Math.Clamp(installments, 1, TermMonths.Value);
+        var leftOver = Math.Max(0m, Balance);
+        Balance = leftOver + premium;
+        MinimumPayment = Math.Round(Balance / installments, 2);
+        RenewalPremium = premium;
+        RenewalInstallments = installments;
+        RenewalDate = RenewalDate.Value.AddMonths(TermMonths.Value);
     }
 
     // Navigation — fees loaded separately by repository
@@ -292,3 +376,7 @@ public class Debt
         }
     }
 }
+
+/// <summary>One payment of a renewed installment-plan term: when, which term (its start), the installment, and the fees
+/// paid with it.</summary>
+public record RenewalPayment(DateOnly Date, DateOnly TermStart, decimal Amount, decimal Fees);

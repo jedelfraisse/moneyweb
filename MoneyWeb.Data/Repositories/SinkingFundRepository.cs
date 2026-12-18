@@ -53,10 +53,10 @@ public class SinkingFundRepository(string connectionString) : ISinkingFundReposi
         var sql = """
             INSERT INTO SinkingFunds
                 (UserId, Name, Description, TargetAmount, Frequency, NextDueDate,
-                 MonthlyContribution, CurrentSaved, BankAccountId, FundingAccountId, SaveInSetAsideAccount, IsActive, CreatedAt, UpdatedAt)
+                 MonthlyContribution, CurrentSaved, BankAccountId, FundingAccountId, PaidFromAccountId, SaveInSetAsideAccount, IsActive, CreatedAt, UpdatedAt)
             VALUES
                 (@UserId, @Name, @Description, @TargetAmount, @Frequency, @NextDueDate,
-                 @MonthlyContribution, @CurrentSaved, @BankAccountId, @FundingAccountId, @SaveInSetAsideAccount, @IsActive, GETUTCDATE(), GETUTCDATE());
+                 @MonthlyContribution, @CurrentSaved, @BankAccountId, @FundingAccountId, @PaidFromAccountId, @SaveInSetAsideAccount, @IsActive, GETUTCDATE(), GETUTCDATE());
             SELECT CAST(SCOPE_IDENTITY() AS INT)
             """;
         return await conn.ExecuteScalarAsync<int>(sql, fund);
@@ -75,6 +75,7 @@ public class SinkingFundRepository(string connectionString) : ISinkingFundReposi
                 MonthlyContribution = @MonthlyContribution,
                 BankAccountId = @BankAccountId,
                 FundingAccountId = @FundingAccountId,
+                PaidFromAccountId = @PaidFromAccountId,
                 SaveInSetAsideAccount = @SaveInSetAsideAccount,
                 IsActive = @IsActive,
                 UpdatedAt = GETUTCDATE()

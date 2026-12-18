@@ -192,4 +192,31 @@ public class ExtraChecksAndBroughtOverTests
         Assert.Equal(["Day before", "Income", "Set aside", "Auto-draft", "Direct", "Projected"],
             rows.InDayOrder().Select(t => t.Description));
     }
+
+    [Fact]
+    public void Money_in_sorts_largest_first_and_each_paycheck_is_followed_by_what_it_pays()
+    {
+        // Two paychecks and a bonus the same day; each paycheck's set-aside and per-paycheck debt go right under it.
+        const int hopsteiner = 1, katie = 2, massanutten = 30;
+        var day = new DateOnly(2026, 12, 18);
+        CashFlowTransaction[] rows =
+        [
+            new() { Id = 1, TransactionDate = day, Description = "Income: Katie", Amount = 1200, Category = TransactionCategory.Income, ReferenceId = katie },
+            new() { Id = 2, TransactionDate = day, Description = "Income: Hopsteiner Bonus", Amount = 6000, Category = TransactionCategory.Income, ReferenceId = hopsteiner, IsExtraPayment = true },
+            new() { Id = 3, TransactionDate = day, Description = "Income: Hopsteiner", Amount = 2968.81m, Category = TransactionCategory.Income, ReferenceId = hopsteiner },
+            new() { Id = 4, TransactionDate = day, Description = "Set aside: Katie", Amount = -961, Category = TransactionCategory.SetAsideTransfer, ReferenceId = katie },
+            new() { Id = 5, TransactionDate = day, Description = "Set aside: Hopsteiner", Amount = -1468, Category = TransactionCategory.SetAsideTransfer, ReferenceId = hopsteiner },
+            new() { Id = 6, TransactionDate = day, Description = "Bill: Experian", Amount = -24.99m, Category = TransactionCategory.Bill, IsAutoDraft = true },
+            new() { Id = 7, TransactionDate = day, Description = "Debt: Massanutten (Katie check)", Amount = -275, Category = TransactionCategory.DebtPayment, ReferenceId = massanutten },
+            new() { Id = 8, TransactionDate = day, Description = "Debt: Wells Fargo", Amount = -340, Category = TransactionCategory.DebtPayment, ReferenceId = 31, IsSubmitted = true }
+        ];
+
+        var ordered = rows.InDayGroups(new Dictionary<int, int> { [massanutten] = katie });
+
+        Assert.Equal(["Income: Hopsteiner Bonus", "Income: Hopsteiner", "Set aside: Hopsteiner", "Income: Katie",
+                      "Set aside: Katie", "Debt: Massanutten (Katie check)", "Bill: Experian", "Debt: Wells Fargo"],
+            ordered.Select(e => e.Tx.Description));
+        Assert.Equal(["Set aside: Hopsteiner", "Set aside: Katie", "Debt: Massanutten (Katie check)"],
+            ordered.Where(e => e.UnderPaycheck).Select(e => e.Tx.Description));
+    }
 }

@@ -170,6 +170,13 @@ else
                                         {
                                             <span class="badge bg-danger small ms-1" title="@PastDueAdviceFor(debt)">Past due @debt.PastDueAmount!.Value.ToString("C")</span>
                                         }
+                                        @if (debt.IsInstallmentPlan && debt.RenewalDate is { } renews)
+                                        {
+                                            <span class="badge bg-info-subtle text-info-emphasis small ms-1"
+                                                  title="@(debt.HasRenewal ? $"Next term about {debt.RenewalPremium:C} in {debt.InstallmentsPerTerm} payments" : "Set the term and premium to keep the next term in cash flow")">
+                                                Renews @renews.ToString("MMM d")
+                                            </span>
+                                        }
                                         @if (debt.TotalMonthlyFees > 0)
                                         {
                                             <span class="badge bg-secondary-subtle text-secondary-emphasis small ms-1" title="@FeesTooltipText(debt)">🧾 @debt.TotalMonthlyFees.ToString("C")</span>
@@ -302,6 +309,13 @@ else
                                         @if (debt.IsPastDue)
                                         {
                                             <span class="badge bg-danger small ms-1" title="@PastDueAdviceFor(debt)">Past due @debt.PastDueAmount!.Value.ToString("C")</span>
+                                        }
+                                        @if (debt.IsInstallmentPlan && debt.RenewalDate is { } renews)
+                                        {
+                                            <span class="badge bg-info-subtle text-info-emphasis small ms-1"
+                                                  title="@(debt.HasRenewal ? $"Next term about {debt.RenewalPremium:C} in {debt.InstallmentsPerTerm} payments" : "Set the term and premium to keep the next term in cash flow")">
+                                                Renews @renews.ToString("MMM d")
+                                            </span>
                                         }
                             @if (debt.TotalMonthlyFees > 0)
                             {
@@ -744,7 +758,16 @@ else
                             <option value="@DebtType.StudentLoan">Student Loan</option>
                             <option value="@DebtType.PersonalLoan">Personal Loan</option>
                             <option value="@DebtType.LineOfCredit">Line of Credit</option>
+                            <option value="@DebtType.InstallmentPlan">Installment plan (renews, e.g. insurance)</option>
                         </select>
+                        @if (_editingDebt.IsInstallmentPlan)
+                        {
+                            <div class="form-text">
+                                A bill paid in installments that starts over each term, like an insurance premium split into
+                                monthly payments. Enter what's left of this term below, and the renewal so cash flow keeps the
+                                cost after this term is paid off.
+                            </div>
+                        }
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Lender</label>
@@ -753,7 +776,64 @@ else
                     <div class="mb-3">
                         <label class="form-label">Balance</label>
                         <input class="form-control" type="number" step="0.01" @bind="_editingDebt.Balance" />
+                        @if (_editingDebt.IsInstallmentPlan)
+                        {
+                            <div class="form-text">The current balance on your statement: what's left of this term, fees billed so far included.</div>
+                        }
                     </div>
+                    @if (_editingDebt.IsInstallmentPlan)
+                    {
+                        <div class="border rounded p-2 mb-3">
+                            <div class="fw-semibold small mb-2">Renewal</div>
+                            <div class="row g-2">
+                                <div class="col-sm-6">
+                                    <label class="form-label small">Next term starts</label>
+                                    <input type="date" class="form-control form-control-sm"
+                                           @bind="_editingDebt.RenewalDate" @bind:format="yyyy-MM-dd" />
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label small">Term length</label>
+                                    <select class="form-select form-select-sm" value="@(_editingDebt.TermMonths?.ToString() ?? "")"
+                                            @onchange="e => _editingDebt.TermMonths = int.TryParse(e.Value?.ToString(), out var t) ? t : null">
+                                        <option value="">Choose…</option>
+                                        <option value="1">1 month</option>
+                                        <option value="3">3 months</option>
+                                        <option value="6">6 months</option>
+                                        <option value="12">12 months</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label small">Expected premium for the next term</label>
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text">$</span>
+                                        <input class="form-control" type="number" step="0.01" min="0"
+                                               @bind="_editingDebt.RenewalPremium" @bind:event="oninput" />
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label small">Payments per term</label>
+                                    <input class="form-control form-control-sm" type="number" step="1" min="1"
+                                           max="@(_editingDebt.TermMonths ?? 12)" placeholder="@(_editingDebt.TermMonths?.ToString() ?? "")"
+                                           @bind="_editingDebt.RenewalInstallments" @bind:event="oninput" />
+                                </div>
+                            </div>
+                            <div class="form-text">
+                                @if (_editingDebt.HasRenewal)
+                                {
+                                    var feesText = MonthlyFeesInPayment > 0 ? $" plus {MonthlyFeesInPayment:C} in fees" : "";
+                                    <span>
+                                        Each term: @_editingDebt.InstallmentsPerTerm payments of about @(_editingDebt.RenewalInstallmentAmount.ToString("C"))@(feesText),
+                                        from @_editingDebt.RenewalDate!.Value.ToString("MMM d, yyyy"), renewing every @_editingDebt.TermMonths months.
+                                        Not sure of the premium? Use this term's; update it when the renewal notice comes.
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span>Fill in all three to keep the next terms in cash flow. Use this term's premium if you don't know the new one yet.</span>
+                                }
+                            </div>
+                        </div>
+                    }
                     @if (_editingDebt.DebtType == DebtType.CreditCard || _editingDebt.DebtType == DebtType.LineOfCredit)
                     {
                         <div class="form-check mb-3">
@@ -1839,7 +1919,9 @@ else
             PromoExpirationBehavior = d.PromoExpirationBehavior,
             PayOffChargesMonthly = d.PayOffChargesMonthly,
             PerPaycheckAmount = d.PerPaycheckAmount, PerPaycheckIncomeId = d.PerPaycheckIncomeId,
-            PastDueAmount = d.PastDueAmount
+            PastDueAmount = d.PastDueAmount,
+            RenewalDate = d.RenewalDate, TermMonths = d.TermMonths,
+            RenewalPremium = d.RenewalPremium, RenewalInstallments = d.RenewalInstallments
         };
         _perPaycheckOn = d.PerPaycheckAmount is > 0;
         _groupIdStr = d.GroupId.HasValue ? d.GroupId.Value.ToString() : string.Empty;
@@ -1923,6 +2005,20 @@ else
         }
         _editingDebt.BankAccountId = PerPaycheckAccount()?.Id ?? (int.TryParse(_debtBankIdStr, out var bid) ? bid : null);
         if (_editingDebt.PastDueAmount is not > 0) _editingDebt.PastDueAmount = null;
+        if (!_editingDebt.IsInstallmentPlan)
+        {
+            _editingDebt.RenewalDate = null;
+            _editingDebt.TermMonths = null;
+            _editingDebt.RenewalPremium = null;
+            _editingDebt.RenewalInstallments = null;
+        }
+        else
+        {
+            if (_editingDebt.RenewalPremium is not > 0) _editingDebt.RenewalPremium = null;
+            if (_editingDebt.RenewalInstallments is not > 0) _editingDebt.RenewalInstallments = null;
+            if (_editingDebt.RenewalInstallments > (_editingDebt.TermMonths ?? 12))
+            { _debtError = "Payments per term can't be more than the months in the term."; return; }
+        }
         _editingDebt.UserId = _userId;
         _editingDebt.PaymentDayOfMonth = _debtNextDueDate != default ? _debtNextDueDate.Day : null;
         // A due date in the past is a payment still owed: added as overdue once the debt is saved (see below).

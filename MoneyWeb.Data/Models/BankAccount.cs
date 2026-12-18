@@ -28,6 +28,10 @@ public class BankAccount
     /// <summary>What the bank charges when the balance drops below <see cref="MinimumBalance"/>, if anything.</summary>
     public decimal? BelowMinimumFee { get; set; }
 
+    /// <summary>Checking: the monthly spending money (gas, groceries and the rest), the plan's Spending envelope. Each
+    /// check fills its share, and only what's left over beyond it is overage. Null: none set.</summary>
+    public decimal? SpendingBudget { get; set; }
+
     /// <summary>The minimum to keep, or 0.</summary>
     public decimal KeepAtLeast => MinimumBalance is > 0 ? MinimumBalance.Value : 0;
     public string? OwnerDisplayName { get; set; }

@@ -5,7 +5,9 @@ public enum PlanItemType
 {
     Bill = 1,
     Debt = 2,
-    SinkingFund = 3
+    SinkingFund = 3,
+    /// <summary>A checking account's spending budget (the Spending envelope); ItemId is the account.</summary>
+    SpendingBudget = 4
 }
 
 /// <summary>

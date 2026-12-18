@@ -22,6 +22,15 @@ public class SinkingFund
     public int? BankAccountId { get; set; }       // destination / savings bucket account
     public int? FundingAccountId { get; set; }    // source account contributions come FROM (optional)
 
+    /// <summary>The account the bill is paid from, when it isn't the one the money is kept in (kept in savings, paid
+    /// from checking): cash flow moves the saved money over <see cref="MoveDaysBeforeDue"/> days before the due date.</summary>
+    public int? PaidFromAccountId { get; set; }
+
+    public const int MoveDaysBeforeDue = 3;
+
+    /// <summary>Where the payment comes out: the paid-from account, else where the money is kept.</summary>
+    public int? PayingAccountId => PaidFromAccountId ?? BankAccountId ?? FundingAccountId;
+
     /// <summary>Saved in a set-aside account (BankAccountId): each paycheck moves its share there on payday, in place
     /// of a monthly contribution transfer.</summary>
     public bool SaveInSetAsideAccount { get; set; }
@@ -72,7 +81,13 @@ public class SinkingFund
         : 0;
 
     /// <summary>True if saving at effective rate will cover the target in time.</summary>
+    /// <summary>
+    /// Saved in full, or saving at least its normal pace: the target spread over its period (an annual $647 fee is about
+    /// $54 a month). A fund left until the last month needs far more than that, so it's behind even though the
+    /// worked-out contribution (what's needed ÷ months left) would technically cover it.
+    /// </summary>
     public bool IsOnTrack =>
         CurrentSaved >= TargetAmount ||
-        EffectiveMonthlyContribution * MonthsRemaining >= AmountNeeded;
+        (EffectiveMonthlyContribution * MonthsRemaining >= AmountNeeded
+         && EffectiveMonthlyContribution <= Math.Ceiling(TargetAmount / PeriodMonths * 100) / 100);
 }

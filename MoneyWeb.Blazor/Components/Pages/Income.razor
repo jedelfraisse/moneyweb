@@ -56,6 +56,10 @@ else
                         {
                             <span class="badge bg-secondary ms-1">Inactive</span>
                         }
+                        else if (!income.IncludeInPlan)
+                        {
+                            <span class="badge bg-light text-dark border ms-1" title="Not counted on by the income plan below">Not in plan</span>
+                        }
                         @foreach (var check in _oneOffs.Where(c => c.ReferenceId == income.Id))
                         {
                             <div class="small text-success-emphasis">
@@ -63,10 +67,6 @@ else
                                 <button class="btn btn-link btn-sm p-0 ms-1 text-muted" title="Take this check off (it won't come)"
                                         @onclick="() => RemoveOneOffAsync(check)">×</button>
                             </div>
-                        }
-                        else if (!income.IncludeInPlan)
-                        {
-                            <span class="badge bg-light text-dark border ms-1" title="Not counted on by the income plan below">Not in plan</span>
                         }
                     </td>
                     <td>@income.IncomeType</td>

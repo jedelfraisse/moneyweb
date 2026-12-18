@@ -32,7 +32,8 @@ income pays each. Monthly, quarterly, yearly and more. Open bills stay in cash f
 **[Debts](/debts).** Pay off cards and loans with a plan: when one is paid off, its payment rolls to the next. Group
 debts to keep the overall monthly payment the same, pick the order (highest rate first, smallest balance first, or your
 own), and see the payoff date and total interest. Track balances, rates, promo rates, fees and escrow, pay a debt
-every check instead of monthly, and track a past-due amount until you're caught up.
+every check instead of monthly, track a past-due amount until you're caught up, and keep insurance paid in
+installments in cash flow term after term.
 
 **[Sinking funds](/sinking-funds).** Save a little at a time for costs that come once a year or less, like car
 insurance or holidays, so they're never a surprise.
@@ -73,6 +74,30 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **Sinking funds filled check by check.** A fund kept in savings (or any account no check lands in) no longer waits
+  for a transfer on the 1st: each check moves its share there on payday, by the same split as your bills. Skip a move
+  and later checks catch up so the fund is full in time. Clearing a move adds it to what the fund has saved.
+- **Bill paid from.** A fund kept in savings can be paid from checking: set **Bill Paid From** on
+  **[Sinking Funds](/sinking-funds)**. Cash flow moves the saved money over 3 days before the due date, and the bill is
+  paid from checking. Savings has limited withdrawals and shouldn't pay bills. Funds already kept in savings are now
+  paid from their **Transfer From** account.
+- **No check left before a fund's bill.** When a fund is short and no check comes before the money is needed, the plan
+  says whether checking can pay the rest and still keep its minimum, or warns you that it can't.
+- **The plan as envelopes, check by check.** **[Plan](/plan)** now starts with **Right now**: what's in each account and
+  what it's for (bills before the next check, spending money, the minimum you keep, and the **overage** nothing needs),
+  each set-aside bill's envelope, and your sinking funds. Then **Check by check**: every check, its moves, and each
+  bill until the next one, with every account's balance after each line. A shortfall names the bill. Suggested moves
+  for the overage (envelopes first, then savings) go into cash flow with one click. Savings backs up checking; it
+  doesn't pay bills.
+- **Spending budget.** Set a monthly spending budget on your checking account on **[Bank Accounts](/bank-accounts)**,
+  and choose which checks fill it, like a bill. It's money you spend, apart from **Keep at least**, which you don't.
+- **Sinking fund bills: payment sent, then posted.** Once a fund's bill has arrived, its card on
+  **[Sinking Funds](/sinking-funds)** has **📤 Payment sent** and then **✓ Posted**, which clears the payment and starts
+  the fund's next period. A fund that's behind its normal pace now shows **Behind**.
+- **Installment plans.** Insurance or another bill paid in monthly installments that starts over at renewal: choose
+  **Installment plan** as the debt type on **[Debts](/debts)** and add when the next term starts, its length and the
+  expected premium. Cash flow keeps the next terms' payments after this term is paid off. When the renewal bill comes,
+  press **Start new term** on the debt's page to enter the real premium.
 - **One-off checks.** A bonus or reimbursement you know is coming: press **One-off check** on its income source on
   **[Income](/income)**. The plan doesn't count on it, but shows it on its own card with no bills, so you can plan now
   what it's for. Clear it when it posts and it's part of your balance; skip it if it doesn't come.
