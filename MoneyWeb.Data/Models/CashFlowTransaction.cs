@@ -29,6 +29,11 @@ public class CashFlowTransaction
     /// <summary>Whether the payment was already <see cref="IsManualOverride"/> before it was moved (received, submitted,
     /// scheduled by hand, an extra payment); moving it back restores that.</summary>
     public bool WasManualBeforeMove { get; set; }
+
+    /// <summary>Links the two sides of a transfer between accounts: taken out of one (negative) and put into the other
+    /// (positive), maybe on a later day while it processes. Both sides share it, and are sent, cleared, skipped and
+    /// undone together.</summary>
+    public Guid? TransferId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -49,7 +54,10 @@ public enum TransactionCategory
     /// <summary>A paycheck's share of the big bills, moved to the set-aside account on payday: an outflow from the
     /// account the paycheck lands in and a matching inflow to the set-aside account, on the same date. ReferenceId is
     /// the income. Clearing or skipping one side does the same to the other.</summary>
-    SetAsideTransfer
+    SetAsideTransfer,
+    /// <summary>Money moved between your own accounts by hand: taken out of one on one day and put into the other,
+    /// maybe a few days later while it processes. The two sides share a <see cref="CashFlowTransaction.TransferId"/>.</summary>
+    Transfer
 }
 
 /// <summary>

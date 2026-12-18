@@ -83,6 +83,12 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **Transfers between your accounts.** **Add transaction** on an account now has **⇄ Transfer**: pick the from and to
+  accounts, the day it's taken out and the day it should land (a transfer can take a few business days). Both sides
+  stay pending until they happen. **📤 Sent** marks both on their way, **📅** changes either date, and **Skip** removes
+  both. Clearing the side taken out while the money is still on its way leaves the other side pending until it lands;
+  otherwise both clear together, and **Undo** puts them back. Payday set-aside transfers, a sinking fund's move to the
+  account that pays it, and the plan's suggested moves (now with their own dates) work the same way.
 - **Paid bills are history.** Open a bill on **[Bills](/bills)** and paid ones are listed apart, under **History**: just
   the date it was paid, the amount, and its bill or invoice number if you add one. Bills still to pay stay on top with
   their due and pay dates.

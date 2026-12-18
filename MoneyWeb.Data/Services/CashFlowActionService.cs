@@ -98,26 +98,35 @@ public class CashFlowActionService(
             else await billRepo.DeleteOccurrenceByBillAndPayDateAsync(billId, userId, tx.TransactionDate);
         }
 
-        else if (tx.Category == TransactionCategory.SetAsideTransfer && tx.ReferenceId is { } transferIncomeId)
+        else if (await Transfers.OtherSideAsync(cfRepo, tx, userId) is { } other)
         {
-            // A transfer to the set-aside account is two entries (out and in): both happen, or neither does.
-            snap.PairedTransaction = PaycheckPlanService.TransferPair(
-                await cfRepo.GetForSourceAsync(transferIncomeId, userId, TransactionCategory.SetAsideTransfer), tx);
-            if (snap.PairedTransaction is { } pair) await cfRepo.DeleteAsync(pair.Id, userId);
-            // Moved into an account sinking funds are kept in: the funds have that much more saved.
-            var moveIn = new[] { tx, snap.PairedTransaction }.FirstOrDefault(t => t is { Amount: > 0 });
-            if (clearing && moveIn is not null) await FillFundsAsync(moveIn, userId, snap);
-        }
-        else if (tx.Category == TransactionCategory.SinkingFundPayment && tx.ReferenceId is { } fundId)
-        {
-            // A fund's saved money moving to the account that pays the bill: two entries, both happen or neither does.
-            var pair = FundMoves.Pair(await cfRepo.GetForSourceAsync(fundId, userId, TransactionCategory.SinkingFundPayment), tx);
-            if (pair is not null)
+            // A transfer is two entries, out of one account and into another. Skipping it skips both. Clearing the side
+            // taken out while the other is still processing (put in later than today) leaves that one pending, marked
+            // on its way; otherwise both clear together.
+            var stillComing = clearing && tx.Amount < 0 && other.TransactionDate > DateOnly.FromDateTime(DateTime.Today);
+            if (stillComing)
             {
-                snap.PairedTransaction = pair;
-                await cfRepo.DeleteAsync(pair.Id, userId);
-                var moveOut = tx.Amount < 0 ? tx : pair;
-                var fund = clearing ? (await fundRepo.GetAllAsync(userId, activeOnly: false)).FirstOrDefault(f => f.Id == fundId) : null;
+                if (!other.IsSubmitted)
+                {
+                    await cfRepo.MarkAsSubmittedAsync(other.Id, userId, other.TransactionDate);
+                    snap.PairMarkedSentId = other.Id;
+                }
+            }
+            else
+            {
+                snap.PairedTransaction = other;
+                await cfRepo.DeleteAsync(other.Id, userId);
+            }
+
+            var cleared = stillComing ? new[] { tx } : new[] { tx, other };
+            // Moved into an account sinking funds are kept in, on payday: the funds have that much more saved.
+            if (clearing && tx.Category == TransactionCategory.SetAsideTransfer && cleared.FirstOrDefault(t => t.Amount > 0) is { } moveIn)
+                await FillFundsAsync(moveIn, userId, snap);
+            // A fund's saved money moved out to the account that pays its bill: the fund has that much less.
+            if (clearing && tx.Category == TransactionCategory.SinkingFundPayment && tx.ReferenceId is { } fundId
+                && cleared.FirstOrDefault(t => t.Amount < 0) is { } moveOut)
+            {
+                var fund = (await fundRepo.GetAllAsync(userId, activeOnly: false)).FirstOrDefault(f => f.Id == fundId);
                 var taken = fund is null || fund.BankAccountId != moveOut.BankAccountId ? 0 : Math.Min(-moveOut.Amount, fund.CurrentSaved);
                 if (taken > 0)
                 {
@@ -174,6 +183,7 @@ public class CashFlowActionService(
 
         await cfRepo.RestoreAsync(tx);
         if (snap.PairedTransaction is { } pairedTx) await cfRepo.RestoreAsync(pairedTx);
+        if (snap.PairMarkedSentId is { } sentId) await cfRepo.MarkAsUnsubmittedAsync(sentId, userId);
         foreach (var change in snap.FundSaved)
             await fundRepo.AdjustSavedAsync(change.FundId, userId, -change.Delta);
 

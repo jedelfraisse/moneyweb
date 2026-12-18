@@ -15,6 +15,7 @@
 @inject IPaycheckPlanService PlanSvc
 @inject ICashFlowActionService ActionSvc
 @inject IPaymentAccountService PaymentAccountSvc
+@inject ITransferService TransferSvc
 @inject NavigationManager Nav
 @inject SqidsEncoder<int> Sqids
 
@@ -391,10 +392,17 @@ else
                                     {
                                         @if (_submittingId == t.Id)
                                         {
+                                            @if (_xfer)
+                                            {
+                                                @TransferDates
+                                            }
+                                            else
+                                            {
                                             <span class="me-1 text-muted small">@SubmitText(t).DateLabel</span>
                                             <input type="date" class="form-control form-control-sm d-inline-block me-1" style="width:145px"
                                                    @bind="_submitDate" @bind:format="yyyy-MM-dd" />
-                                            @if (t.Category != TransactionCategory.SetAsideTransfer)
+                                            }
+                                            @if (!_xfer)
                                             {
                                                 <span class="me-1 text-muted small">Amount: $</span>
                                                 <input type="number" step="0.01" min="0" class="form-control form-control-sm d-inline-block me-1" style="width:100px"
@@ -407,13 +415,17 @@ else
                                         }
                                         else if (_changingDateId == t.Id)
                                         {
-                                            @if (!t.IsAutoDraft)
+                                            @if (_xfer)
+                                            {
+                                                @TransferDates
+                                            }
+                                            else if (!t.IsAutoDraft)
                                             {
                                                 <span class="me-1 text-muted small">Date:</span>
                                                 <input type="date" class="form-control form-control-sm d-inline-block me-1" style="width:145px"
                                                        @bind="_editDate" @bind:format="yyyy-MM-dd" />
                                             }
-                                            @if (CanChangeAmount(t))
+                                            @if (CanChangeAmount(t) && !(_xfer && t.Category != TransactionCategory.Transfer))
                                             {
                                                 <span class="me-1 text-muted small">Amount: $</span>
                                                 <input type="number" step="0.01" min="0" class="form-control form-control-sm d-inline-block me-1" style="width:100px"
@@ -441,7 +453,7 @@ else
                                             @if (!t.IsAutoDraft || CanChangeAmount(t))
                                             {
                                                 <button class="btn btn-sm btn-outline-secondary me-1"
-                                                        title="@(t.IsAutoDraft ? "Change the amount, this payment only" : CanChangeAmount(t) ? "Change the date or amount, this payment only" : t.Category == TransactionCategory.SetAsideTransfer ? "Change the day (both sides move together). The amount comes from the bills it's for." : "Change date")"
+                                                        title="@(t.IsAutoDraft ? "Change the amount, this payment only" : CanChangeAmount(t) ? "Change the date or amount, this payment only" : t.Category == TransactionCategory.SetAsideTransfer ? "Change when it's taken out and when it lands. The amount comes from the bills it's for." : "Change date")"
                                                         @onclick="() => BeginChangeDate(t)">📅</button>
                                             }
                                             @if (PaymentAccountService.CanMove(t) && _payFromAccounts.Any(a => a.Id != t.BankAccountId))
@@ -558,6 +570,56 @@ else
                         <div class="alert alert-danger">@_addError</div>
                     }
                     <div class="mb-3">
+                        <label class="form-label">Type</label>
+                        <div class="btn-group w-100" role="group">
+                            <input type="radio" class="btn-check" id="typePayment" name="txType"
+                                   checked="@(!_newIsDeposit && !_newIsTransfer)" @onchange="() => { _newIsDeposit = false; _newIsTransfer = false; }" />
+                            <label class="btn btn-outline-danger" for="typePayment">💸 Payment</label>
+                            <input type="radio" class="btn-check" id="typeDeposit" name="txType"
+                                   checked="@(_newIsDeposit && !_newIsTransfer)" @onchange="() => { _newIsDeposit = true; _newIsTransfer = false; }" />
+                            <label class="btn btn-outline-success" for="typeDeposit">💰 Deposit</label>
+                            <input type="radio" class="btn-check" id="typeTransfer" name="txType"
+                                   checked="@_newIsTransfer" @onchange="() => _newIsTransfer = true" />
+                            <label class="btn btn-outline-info" for="typeTransfer">⇄ Transfer</label>
+                        </div>
+                    </div>
+                    @if (_newIsTransfer)
+                    {
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label">From</label>
+                                <select class="form-select" @bind="_xferFrom">
+                                    @foreach (var a in _payFromAccounts) { <option value="@a.Id">@a.Name</option> }
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label">To</label>
+                                <select class="form-select" @bind="_xferTo">
+                                    @foreach (var a in _payFromAccounts) { <option value="@a.Id">@a.Name</option> }
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label">Taken out on</label>
+                                <input class="form-control" type="date" @bind="_newDate" @bind:format="yyyy-MM-dd" />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label">Lands on <span class="text-muted small">(estimated)</span></label>
+                                <input class="form-control" type="date" @bind="_newPutIn" @bind:format="yyyy-MM-dd" />
+                            </div>
+                            <div class="col-12 form-text">A transfer can take a few business days to process. Until it lands, it's pending in both accounts.</div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Note <span class="text-muted small">(optional)</span></label>
+                            <input class="form-control" type="text" @bind="_newDesc" placeholder="e.g. Toward the car insurance" />
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="xferSent" @bind="_newSent" />
+                            <label class="form-check-label" for="xferSent">Already sent at the bank (on its way)</label>
+                        </div>
+                    }
+                    else
+                    {
+                    <div class="mb-3">
                         <label class="form-label">Date</label>
                         <input class="form-control" type="date" @bind="_newDate" @bind:format="yyyy-MM-dd" />
                     </div>
@@ -565,17 +627,7 @@ else
                         <label class="form-label">Description</label>
                         <input class="form-control" type="text" @bind="_newDesc" placeholder="e.g. Electric bill, Grocery run…" />
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">Type</label>
-                        <div class="btn-group w-100" role="group">
-                            <input type="radio" class="btn-check" id="typePayment" name="txType"
-                                   checked="@(!_newIsDeposit)" @onchange="() => _newIsDeposit = false" />
-                            <label class="btn btn-outline-danger" for="typePayment">💸 Payment (outflow)</label>
-                            <input type="radio" class="btn-check" id="typeDeposit" name="txType"
-                                   checked="@_newIsDeposit" @onchange="() => _newIsDeposit = true" />
-                            <label class="btn btn-outline-success" for="typeDeposit">💰 Deposit (inflow)</label>
-                        </div>
-                    </div>
+                    }
                     <div class="mb-3">
                         <label class="form-label">Amount</label>
                         <div class="input-group">
@@ -653,6 +705,58 @@ else
     private decimal _newAmount;
     private DateOnly _newDate;
     private bool _newIsDeposit;
+    private bool _newIsTransfer;
+    private bool _newSent;
+    private int _xferFrom;
+    private int _xferTo;
+    private DateOnly _newPutIn;
+
+    // Editing or sending a transfer: the day it's taken out and the day it lands (both sides).
+    private bool _xfer;
+    private DateOnly _xferOut;
+    private DateOnly _xferIn;
+
+    /// <summary>Loads both sides when <paramref name="t"/> is one side of a transfer.</summary>
+    private async Task LoadTransferAsync(CashFlowTransaction t)
+    {
+        _xfer = false;
+        if (!Transfers.IsTransfer(t) && t.Category != TransactionCategory.SinkingFundPayment) return;
+        var (outSide, inSide) = await TransferSvc.SidesAsync(t, _userId);
+        if (outSide is null || inSide is null) return;
+        _xfer = true;
+        _xferOut = outSide.TransactionDate;
+        _xferIn = inSide.TransactionDate;
+    }
+
+    private RenderFragment TransferDates => __builder =>
+    {
+        <span class="me-1 text-muted small">Taken out:</span>
+        <input type="date" class="form-control form-control-sm d-inline-block me-1" style="width:145px"
+               @bind="_xferOut" @bind:format="yyyy-MM-dd" />
+        <span class="me-1 text-muted small">Lands:</span>
+        <input type="date" class="form-control form-control-sm d-inline-block me-1" style="width:145px"
+               @bind="_xferIn" @bind:format="yyyy-MM-dd" />
+    };
+
+    /// <summary>Saves a transfer's dates (and, for one added by hand, its amount), or marks it sent. A payday set-aside
+    /// transfer is taken out within its check's pay period, so it still counts as that payday's.</summary>
+    private async Task<bool> SaveTransferAsync(CashFlowTransaction t, bool sending)
+    {
+        if (t.Category == TransactionCategory.SetAsideTransfer)
+        {
+            var (outSide, _) = await TransferSvc.SidesAsync(t, _userId);
+            var (_, income) = await TransferPartsAsync(t);
+            if (!TransferDateOk(outSide ?? t, _xferOut, income)) return false;
+        }
+        decimal? amount = !sending && t.Category == TransactionCategory.Transfer && _editAmount > 0 && _editAmount != Math.Abs(t.Amount)
+            ? _editAmount : null;
+        var result = sending
+            ? await TransferSvc.MarkSentAsync(t, _userId, _xferOut, _xferIn)
+            : await TransferSvc.SetDatesAsync(t, _userId, _xferOut, _xferIn, amount);
+        if (!result.Ok) { _rowError = result.Error; return false; }
+        if (t.Category == TransactionCategory.SetAsideTransfer) await PlanSvc.PushSetAsideTransfersAsync(_userId);
+        return true;
+    }
     private string? _addError;
 
     // Confirm/skip confirmation
@@ -835,10 +939,11 @@ else
     /// works those out).</summary>
     private static bool CanChangeAmount(CashFlowTransaction t) =>
         t.IsProjected && t.Category is TransactionCategory.Bill or TransactionCategory.DebtPayment
-            or TransactionCategory.CardCharge or TransactionCategory.Other;
+            or TransactionCategory.CardCharge or TransactionCategory.Other or TransactionCategory.Transfer;
 
-    private void BeginChangeDate(CashFlowTransaction t)
+    private async Task BeginChangeDate(CashFlowTransaction t)
     {
+        await LoadTransferAsync(t);
         _changingDateId = t.Id;
         _submittingId = null;
         _movingId = null;
@@ -849,18 +954,9 @@ else
 
     private async Task SaveDateAmount(CashFlowTransaction t)
     {
-        if (t.Category == TransactionCategory.SetAsideTransfer)
+        if (_xfer)
         {
-            // Both sides move together, within the check's pay period, so they stay a pair and still count as that
-            // payday's transfer.
-            if (_editDate != t.TransactionDate)
-            {
-                var (pair, income) = await TransferPartsAsync(t);
-                if (!TransferDateOk(t, _editDate, income)) return;
-                await CashFlowRepo.UpdateManualOverrideDateAsync(t.Id, _userId, _editDate);
-                if (pair is not null) await CashFlowRepo.UpdateManualOverrideDateAsync(pair.Id, _userId, _editDate);
-                await PlanSvc.PushSetAsideTransfersAsync(_userId);
-            }
+            if (!await SaveTransferAsync(t, sending: false)) return;
             _changingDateId = null;
             await LoadAsync();
             return;
@@ -898,8 +994,9 @@ else
         t.IsProjected && t.Category == TransactionCategory.Bill
         && !t.IsSubmitted && !t.IsAutoDraft && !PaymentAccountService.IsUserHandled(t) && t.BillOccurrenceId is null;
 
-    private void BeginSubmit(CashFlowTransaction t)
+    private async Task BeginSubmit(CashFlowTransaction t)
     {
+        await LoadTransferAsync(t);
         _submittingId = t.Id;
         _submitDate = t.TransactionDate;   // default to the date it's already expected to clear, not today
         _submitAmount = Math.Abs(t.Amount);
@@ -912,8 +1009,8 @@ else
     private async Task Unsubmit(CashFlowTransaction t)
     {
         await CashFlowRepo.MarkAsUnsubmittedAsync(t.Id, _userId);
-        if (t.Category == TransactionCategory.SetAsideTransfer && (await TransferPartsAsync(t)).Pair is { } pair)
-            await CashFlowRepo.MarkAsUnsubmittedAsync(pair.Id, _userId);
+        if (Transfers.IsTransfer(t) || t.Category == TransactionCategory.SinkingFundPayment)
+            await TransferSvc.UnsendAsync(t, _userId);   // both sides of a transfer
         if (t.Category == TransactionCategory.Bill && t.BillOccurrenceId is { } occId)
             await UpdateLinkedOccurrenceAsync(occId, o => { o.Status = BillOccurrenceStatus.Received; o.SubmittedDate = null; });
         else if (t.Category == TransactionCategory.Bill && t.ReferenceId.HasValue)
@@ -927,8 +1024,8 @@ else
     private record SubmitWords(string Button, string Tooltip, string DateLabel, string Badge, string BadgeTitle);
 
     private static SubmitWords SubmitText(CashFlowTransaction t) =>
-        t.Category == TransactionCategory.SetAsideTransfer
-            ? new("📤 Sent", "I've sent this transfer — record when it should land", "Expected date:",
+        t.Category is TransactionCategory.SetAsideTransfer or TransactionCategory.Transfer || t.TransferId is not null
+            ? new("📤 Sent", "I've sent this transfer — record when it was taken out and when it should land", "Expected date:",
                   "📤 Sent – Pending", "Transfer sent — waiting for it to land")
         : t.Amount >= 0
             ? new("📥 On its way", "It's on its way — record when you expect it", "Expected date:",
@@ -948,8 +1045,7 @@ else
     private async Task<(CashFlowTransaction? Pair, MoneyWeb.Data.Models.Income? Income)> TransferPartsAsync(CashFlowTransaction t)
     {
         if (t.ReferenceId is not { } incomeId) return (null, null);
-        var pair = PaycheckPlanService.TransferPair(
-            await CashFlowRepo.GetForSourceAsync(incomeId, _userId, TransactionCategory.SetAsideTransfer), t);
+        var pair = await Transfers.OtherSideAsync(CashFlowRepo, t, _userId);
         return (pair, await IncomeRepo.GetByIdAsync(incomeId, _userId));
     }
 
@@ -967,14 +1063,10 @@ else
 
     private async Task ConfirmSubmit(CashFlowTransaction t)
     {
-        if (t.Category == TransactionCategory.SetAsideTransfer)
+        if (_xfer)
         {
-            // Sent: both sides, on the date it should land (in this pay period). The amount is the bills' share.
-            var (pair, income) = await TransferPartsAsync(t);
-            if (!TransferDateOk(t, _submitDate, income)) return;
-            await CashFlowRepo.MarkAsSubmittedAsync(t.Id, _userId, _submitDate);
-            if (pair is not null) await CashFlowRepo.MarkAsSubmittedAsync(pair.Id, _userId, _submitDate);
-            if (_submitDate != t.TransactionDate) await PlanSvc.PushSetAsideTransfersAsync(_userId);
+            // Sent: both sides, taken out on one day and landing on another.
+            if (!await SaveTransferAsync(t, sending: true)) return;
             _submittingId = null;
             await LoadAsync();
             return;
@@ -1066,6 +1158,11 @@ else
         _newAmount = 0;
         _newDate = DateOnly.FromDateTime(DateTime.Today);
         _newIsDeposit = false;
+        _newIsTransfer = false;
+        _newSent = false;
+        _newPutIn = _newDate;
+        _xferFrom = _bankAccountId;
+        _xferTo = _payFromAccounts.FirstOrDefault(a => a.Id != _bankAccountId)?.Id ?? _bankAccountId;
         _addError = null;
         _showAddModal = true;
     }
@@ -1074,6 +1171,15 @@ else
 
     private async Task SaveManualTransaction()
     {
+        if (_newIsTransfer)
+        {
+            var result = await TransferSvc.AddAsync(_userId, _xferFrom, _xferTo, _newDate, _newPutIn < _newDate ? _newDate : _newPutIn,
+                _newAmount, _newDesc, _newSent);
+            if (!result.Ok) { _addError = result.Error; return; }
+            _showAddModal = false;
+            await LoadAsync();
+            return;
+        }
         if (string.IsNullOrWhiteSpace(_newDesc)) { _addError = "Description is required."; return; }
         if (_newAmount <= 0) { _addError = "Amount must be greater than zero."; return; }
 

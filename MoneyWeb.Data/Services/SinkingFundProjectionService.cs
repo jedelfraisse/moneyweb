@@ -161,16 +161,17 @@ public class SinkingFundProjectionService(ICashFlowRepository cfRepo, IBillRepos
                 amount = Math.Min(amount, fund.CurrentSaved);
             if (amount <= 0 || KeptNear(keptId, moveOn)) return;
             var keptName = accounts.GetValueOrDefault(keptId)?.Name ?? "savings";
+            var transferId = Guid.NewGuid();
             var payName = accounts.GetValueOrDefault(payFromId)?.Name ?? "checking";
             transactions.Add(new CashFlowTransaction
             {
-                UserId = userId, BankAccountId = keptId, TransactionDate = moveOn,
+                UserId = userId, BankAccountId = keptId, TransactionDate = moveOn, TransferId = transferId,
                 Description = FundMoves.MoveOutDescription(fund.Name, payName), Amount = -amount,
                 Category = TransactionCategory.SinkingFundPayment, ReferenceId = fund.Id, IsProjected = true
             });
             transactions.Add(new CashFlowTransaction
             {
-                UserId = userId, BankAccountId = payFromId, TransactionDate = moveOn,
+                UserId = userId, BankAccountId = payFromId, TransactionDate = moveOn, TransferId = transferId,
                 Description = FundMoves.MoveInDescription(fund.Name, keptName), Amount = amount,
                 Category = TransactionCategory.SinkingFundPayment, ReferenceId = fund.Id, IsProjected = true
             });

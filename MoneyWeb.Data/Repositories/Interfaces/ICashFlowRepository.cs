@@ -60,6 +60,9 @@ public interface ICashFlowRepository
     /// <summary>All transactions generated for one source (e.g. a bill), across every account and date.</summary>
     Task<IEnumerable<CashFlowTransaction>> GetForSourceAsync(int referenceId, int userId, TransactionCategory category);
 
+    /// <summary>Both sides of a transfer (see <see cref="CashFlowTransaction.TransferId"/>).</summary>
+    Task<IEnumerable<CashFlowTransaction>> GetTransferSidesAsync(Guid transferId, int userId);
+
     /// <summary>Distinct ReferenceIds that have at least one projected transaction for the given category.</summary>
     Task<IEnumerable<int>> GetProjectedSourceIdsAsync(int userId, TransactionCategory category);
 
