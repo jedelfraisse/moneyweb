@@ -131,7 +131,7 @@ else
                     {
                         <dt class="col-5 fw-normal text-muted">Next payment amount</dt>
                         <dd class="col-7">@(_plan.NextPaymentAmounts.GetValueOrDefault(d.Id, d.MinimumPayment).ToString("C"))</dd>
-                        <dt class="col-5 fw-normal text-muted">Projected payoff</dt>
+                        <dt class="col-5 fw-normal text-muted">@(d.IsInstallmentPlan ? "This term paid off" : "Projected payoff")</dt>
                         <dd class="col-7">
                             @if (_plan.NeverPaysOff && _group is null) { <span class="text-danger">Never: payment doesn’t cover interest</span> }
                             else if (_plan.DebtPayoffDates.TryGetValue(d.Id, out var payoff)) { @payoff.ToString("MMM yyyy") }
@@ -168,6 +168,77 @@ else
             </div></div>
         </div>
     </div>
+
+    @* ── Installment plan renewal ── *@
+    @if (d.IsInstallmentPlan)
+    {
+        <div class="card mb-4"><div class="card-body">
+            <h6 class="mb-2">Renewal</h6>
+            @if (d.RenewalDate is not { } renews || d.TermMonths is not > 0)
+            {
+                <p class="text-muted small mb-0">
+                    No renewal set. Add when the next term starts, how long it is and its expected premium on the
+                    <a href="/debts">Debts page</a>, so cash flow keeps this cost after the current term is paid off.
+                </p>
+            }
+            else
+            {
+                <p class="small mb-2">
+                    The next term starts <strong>@renews.ToString("MMM d, yyyy")</strong> and runs @d.TermMonths months.
+                    @if (d.HasRenewal)
+                    {
+                        <span>
+                            Expected premium @d.RenewalPremium!.Value.ToString("C"), in @d.InstallmentsPerTerm payments of about
+                            @d.RenewalInstallmentAmount.ToString("C")@(d.TotalMonthlyFees > 0 ? " plus fees" : ""). Those payments are in
+                            cash flow below, for each term through the next @HorizonYears years.
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="text-warning-emphasis">No premium set, so the next terms aren't in cash flow. Add it on the Debts page.</span>
+                    }
+                </p>
+                @if (today >= renews.AddDays(-RenewalPromptDays))
+                {
+                    var nextRenewal = renews.AddMonths(d.TermMonths!.Value);
+                    <div class="border rounded p-2">
+                        <div class="small fw-semibold mb-1">Renewal billed? Start the new term</div>
+                        <div class="small text-muted mb-2">
+                            Enter the premium from the renewal bill. It's added to the @d.Balance.ToString("C") balance, the payment
+                            becomes the new balance split over the payments, and the next renewal moves to @nextRenewal.ToString("MMM d, yyyy").
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-sm-4">
+                                <label class="form-label small mb-0">New term's premium</label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text">$</span>
+                                    <input class="form-control" type="number" step="0.01" min="0" @bind="_newPremium" @bind:event="oninput" />
+                                </div>
+                            </div>
+                            <div class="col-sm-3">
+                                <label class="form-label small mb-0">Payments</label>
+                                <input class="form-control form-control-sm" type="number" step="1" min="1" max="@d.TermMonths"
+                                       @bind="_newInstallments" @bind:event="oninput" />
+                            </div>
+                            <div class="col-sm-5">
+                                <button class="btn btn-sm btn-primary" @onclick="StartNextTermAsync"
+                                        disabled="@(_busy || _newPremium <= 0 || _newInstallments < 1 || _newInstallments > d.TermMonths)">
+                                    Start new term
+                                </button>
+                            </div>
+                        </div>
+                        @if (_newPremium > 0 && _newInstallments >= 1 && _newInstallments <= d.TermMonths)
+                        {
+                            <div class="small text-muted mt-1">
+                                New balance @((d.Balance + _newPremium).ToString("C")), @_newInstallments payments of about
+                                @(Math.Round((d.Balance + _newPremium) / _newInstallments, 2).ToString("C")).
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div></div>
+    }
 
     @* ── Bills charged to this card ── *@
     @if (_cardBills.Count > 0 || d.DebtType is DebtType.CreditCard or DebtType.LineOfCredit)
@@ -407,6 +478,12 @@ else
     private List<(DateOnly Date, Bill Bill)> _upcomingCharges = [];
     private const int UpcomingDays = 60;
 
+    /// <summary>Renewal bills often come a few weeks before the term starts, so the new term can be started then.</summary>
+    private const int RenewalPromptDays = 21;
+    private const int HorizonYears = 3;
+    private decimal _newPremium;
+    private int _newInstallments;
+
     protected override async Task OnInitializedAsync()
     {
         var user = await CurrentUserService.GetCurrentUserAsync();
@@ -432,6 +509,9 @@ else
         _plan = _group is not null
             ? PayoffSvc.Calculate(_group.Debts, _group.MonthlyBudget).ForStrategy(_group.Strategy)
             : PayoffSvc.Calculate([_debt], _debt.MinimumPayment).MinimumOnly;
+
+        _newPremium = _debt.RenewalPremium ?? 0m;
+        _newInstallments = _debt.InstallmentsPerTerm;
 
         _entries = (await CashFlowRepo.GetForSourceAsync(_debt.Id, _userId, TransactionCategory.DebtPayment))
             .Where(t => t.IsProjected)
@@ -489,6 +569,20 @@ else
         _busy = false;
     }
 
+    private async Task StartNextTermAsync()
+    {
+        if (_debt is null || _newPremium <= 0) return;
+        _busy = true;
+        var startedOn = _debt.RenewalDate;
+        _debt.StartNextTerm(_newPremium, _newInstallments);
+        await DebtRepo.UpdateAsync(_debt);
+        await DebtProjectionSvc.PushDebtAsync(_debt.Id, _userId);
+        _message = $"Started the term from {startedOn:MMM d, yyyy}: balance {_debt.Balance:C}, {_debt.MinimumPayment:C} a payment. "
+                   + $"Next renewal {_debt.RenewalDate:MMM d, yyyy}.";
+        await LoadAsync();
+        _busy = false;
+    }
+
     private static string FrequencyLabel(BillFrequency f) => f switch
     {
         BillFrequency.BiWeekly   => "Every 2 weeks",
@@ -504,6 +598,7 @@ else
         DebtType.StudentLoan  => "Student loan",
         DebtType.PersonalLoan => "Personal loan",
         DebtType.LineOfCredit => "Line of credit",
+        DebtType.InstallmentPlan => "Installment plan",
         _                     => t.ToString()
     };
 }

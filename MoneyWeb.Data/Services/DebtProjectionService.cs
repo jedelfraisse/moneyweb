@@ -84,7 +84,12 @@ public class DebtProjectionService : IDebtProjectionService
                 GeneratedByStrategy = group.Strategy
             });
 
-        await _cfRepo.BulkInsertProjectedAsync(await SkipPeriodsUserHandledAsync(transactions, userId));
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var renewals = group.Debts
+            .Where(d => d.HasRenewal && effectiveBanks.GetValueOrDefault(d.Id) is not null)
+            .SelectMany(d => RenewalRows(d, effectiveBanks[d.Id]!.Value, userId, groupId, group.Strategy, today, cutoff));
+
+        await _cfRepo.BulkInsertProjectedAsync(await SkipPeriodsUserHandledAsync(transactions.Concat(renewals), userId));
     }
 
     public async Task SchedulePaymentAsync(CashFlowTransaction payment)
@@ -170,8 +175,33 @@ public class DebtProjectionService : IDebtProjectionService
                 GeneratedByStrategy = PayoffStrategy.MinimumOnly
             });
 
-        await _cfRepo.BulkInsertProjectedAsync(await SkipPeriodsUserHandledAsync(transactions, userId));
+        var renewals = RenewalRows(debt, debt.BankAccountId.Value, userId, null, PayoffStrategy.MinimumOnly,
+            DateOnly.FromDateTime(DateTime.Today), cutoff);
+
+        await _cfRepo.BulkInsertProjectedAsync(await SkipPeriodsUserHandledAsync(transactions.Concat(renewals), userId));
     }
+
+    /// <summary>
+    /// An installment plan's payments for the terms after this one (see <see cref="Debt.RenewalSchedule"/>), so cash flow
+    /// keeps the cost after the current balance is paid off. Each is the installment plus the fees due with it.
+    /// </summary>
+    private static IEnumerable<CashFlowTransaction> RenewalRows(Debt debt, int bankAccountId, int userId, int? groupId,
+        PayoffStrategy strategy, DateOnly today, DateOnly cutoff) =>
+        debt.RenewalSchedule(today, cutoff).Select(p => new CashFlowTransaction
+        {
+            UserId = userId,
+            BankAccountId = bankAccountId,
+            TransactionDate = p.Date,
+            Description = $"Debt Payment: {debt.Name} (term from {p.TermStart:MMM d, yyyy})",
+            Amount = -(p.Amount + p.Fees),
+            Category = TransactionCategory.DebtPayment,
+            ReferenceId = debt.Id,
+            DebtGroupId = groupId,
+            IsProjected = true,
+            IsManualOverride = false,
+            IsAutoDraft = debt.PaymentMethod == DebtPaymentMethod.AutoDraft,
+            GeneratedByStrategy = strategy
+        });
 
     /// <summary>
     /// Remove a debt's generated payments dated today or later. Past-dated pending payments stay: they were never

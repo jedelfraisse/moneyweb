@@ -32,7 +32,8 @@ income pays each. Monthly, quarterly, yearly and more. Open bills stay in cash f
 **[Debts](/debts).** Pay off cards and loans with a plan: when one is paid off, its payment rolls to the next. Group
 debts to keep the overall monthly payment the same, pick the order (highest rate first, smallest balance first, or your
 own), and see the payoff date and total interest. Track balances, rates, promo rates, fees and escrow, pay a debt
-every check instead of monthly, and track a past-due amount until you're caught up.
+every check instead of monthly, track a past-due amount until you're caught up, and keep insurance paid in
+installments in cash flow term after term.
 
 **[Sinking funds](/sinking-funds).** Save a little at a time for costs that come once a year or less, like car
 insurance or holidays, so they're never a surprise.
@@ -73,6 +74,10 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **Installment plans.** Insurance or another bill paid in monthly installments that starts over at renewal: choose
+  **Installment plan** as the debt type on **[Debts](/debts)** and add when the next term starts, its length and the
+  expected premium. Cash flow keeps the next terms' payments after this term is paid off. When the renewal bill comes,
+  press **Start new term** on the debt's page to enter the real premium.
 - **One-off checks.** A bonus or reimbursement you know is coming: press **One-off check** on its income source on
   **[Income](/income)**. The plan doesn't count on it, but shows it on its own card with no bills, so you can plan now
   what it's for. Clear it when it posts and it's part of your balance; skip it if it doesn't come.

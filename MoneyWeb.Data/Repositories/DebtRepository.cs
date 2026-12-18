@@ -38,12 +38,14 @@ public class DebtRepository(string connectionString) : IDebtRepository
             INSERT INTO Debts (UserId, GroupId, GroupSortOrder, BankAccountId, Name, Lender, DebtType, Balance, CreditLimit, InterestRate, MinimumPayment,
                                IsFixedPayment, PaymentDayOfMonth, LastPaymentDate, PaymentMethod, PayoffDate, IsActive,
                                PromoInterestRate, PromoExpirationDate, PromoStartDate, PromoOriginalBalance, PromoExpirationBehavior,
-                               PayOffChargesMonthly, PaymentFlexibility, AcceptedExtraPayments, PerPaycheckAmount, PerPaycheckIncomeId, PastDueAmount, CreatedAt, UpdatedAt)
+                               PayOffChargesMonthly, PaymentFlexibility, AcceptedExtraPayments, PerPaycheckAmount, PerPaycheckIncomeId, PastDueAmount,
+                               RenewalDate, TermMonths, RenewalPremium, RenewalInstallments, CreatedAt, UpdatedAt)
             OUTPUT INSERTED.Id
             VALUES (@UserId, @GroupId, @GroupSortOrder, @BankAccountId, @Name, @Lender, @DebtType, @Balance, @CreditLimit, @InterestRate, @MinimumPayment,
                     @IsFixedPayment, @PaymentDayOfMonth, @LastPaymentDate, @PaymentMethod, @PayoffDate, @IsActive,
                     @PromoInterestRate, @PromoExpirationDate, @PromoStartDate, @PromoOriginalBalance, @PromoExpirationBehavior,
-                    @PayOffChargesMonthly, @PaymentFlexibility, @AcceptedExtraPayments, @PerPaycheckAmount, @PerPaycheckIncomeId, @PastDueAmount, GETUTCDATE(), GETUTCDATE())
+                    @PayOffChargesMonthly, @PaymentFlexibility, @AcceptedExtraPayments, @PerPaycheckAmount, @PerPaycheckIncomeId, @PastDueAmount,
+                    @RenewalDate, @TermMonths, @RenewalPremium, @RenewalInstallments, GETUTCDATE(), GETUTCDATE())
             """;
         return await conn.ExecuteScalarAsync<int>(sql, debt);
     }
@@ -67,6 +69,8 @@ public class DebtRepository(string connectionString) : IDebtRepository
                 PaymentFlexibility = @PaymentFlexibility, AcceptedExtraPayments = @AcceptedExtraPayments,
                 PerPaycheckAmount = @PerPaycheckAmount, PerPaycheckIncomeId = @PerPaycheckIncomeId,
                 PastDueAmount = @PastDueAmount,
+                RenewalDate = @RenewalDate, TermMonths = @TermMonths,
+                RenewalPremium = @RenewalPremium, RenewalInstallments = @RenewalInstallments,
                 UpdatedAt = GETUTCDATE()
             WHERE Id = @Id AND UserId = @UserId
             """;
