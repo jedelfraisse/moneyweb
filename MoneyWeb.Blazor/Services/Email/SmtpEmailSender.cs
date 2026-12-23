@@ -28,6 +28,12 @@ public class SmtpEmailSender(IConfiguration config, ILogger<SmtpEmailSender> log
         var password = config["Smtp:Password"];
         var enableSsl = bool.TryParse(config["Smtp:EnableSsl"], out var ssl) && ssl;
 
+        // Always log in to the mail server before sending (same rule in delfraisseapp and
+        // CentralPortal). Unauthenticated sends get rejected or flagged by the host, so a
+        // missing account is an error, not a skip.
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
+            throw new InvalidOperationException("Smtp:Username and Smtp:Password must both be set; email is never sent without logging in.");
+
         var message = new MimeMessage();
         message.From.Add(MailboxAddress.Parse(from));
         message.To.Add(MailboxAddress.Parse(toEmail));
@@ -45,8 +51,7 @@ public class SmtpEmailSender(IConfiguration config, ILogger<SmtpEmailSender> log
             await client.ConnectAsync(host, port, socketOptions, ct);
 
             step = "authenticate";
-            if (!string.IsNullOrWhiteSpace(username))
-                await client.AuthenticateAsync(username, password ?? string.Empty, ct);
+            await client.AuthenticateAsync(username, password, ct);
 
             step = "send";
             await client.SendAsync(message, ct);
