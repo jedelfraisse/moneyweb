@@ -23,7 +23,8 @@ public static class AuthEndpoints
             var email = form["email"].ToString();
             var returnUrl = form["returnUrl"].ToString();
 
-            var result = await auth.StartLoginAsync(email, GetBaseUrl(http.Request));
+            var result = await auth.StartLoginAsync(email, GetBaseUrl(http.Request),
+                http.Connection.RemoteIpAddress?.ToString(), http.Request.Headers.UserAgent.ToString(), http.Request.Host.Host);
             if (!result.Success)
                 return Results.LocalRedirect($"/login{BuildQuery(("error", result.ErrorCode), ("email", email), ("returnUrl", returnUrl))}");
 

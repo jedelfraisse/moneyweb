@@ -22,15 +22,42 @@ public class PasswordlessAuthService(
     IUserRepository userRepo,
     IUserGroupRepository userGroupRepo,
     ISharingContactRepository contactRepo,
-    IEmailSender emailSender)
+    IEmailSender emailSender,
+    SignInSendLimiter sendLimiter,
+    ISignInEmailAttemptRepository attemptLog,
+    IConfiguration config,
+    ILogger<PasswordlessAuthService> logger)
 {
     private const int MaxAttempts = 5;
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan ResendThrottle = TimeSpan.FromSeconds(30);
 
-    public async Task<LoginRequestResult> StartLoginAsync(string rawEmail, string baseUrl)
+    /// <summary>How many sign-in requests SignInEmailAttempts keeps.</summary>
+    public const int AttemptLogSize = 100;
+
+    /// <summary>Every request, whatever its outcome, is added to SignInEmailAttempts (last 100, never the code).</summary>
+    public async Task<LoginRequestResult> StartLoginAsync(string rawEmail, string baseUrl, string? clientIp = null, string? userAgent = null, string? host = null)
     {
-        var email = Normalize(rawEmail);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var attempt = new SignInEmailAttempt { Email = Normalize(rawEmail ?? string.Empty), ClientIp = clientIp, UserAgent = userAgent, Host = host };
+        var result = await StartLoginCoreAsync(attempt, baseUrl);
+        attempt.DurationMs = (int)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        try
+        {
+            await attemptLog.AddAndTrimAsync(attempt, AttemptLogSize);
+        }
+        catch (Exception ex)
+        {
+            // A logging problem must not stop anyone signing in.
+            logger.LogWarning(ex, "Could not record a sign-in email attempt");
+        }
+        return result;
+    }
+
+    private async Task<LoginRequestResult> StartLoginCoreAsync(SignInEmailAttempt attempt, string baseUrl)
+    {
+        var email = attempt.Email;
+        attempt.Outcome = "InvalidEmail";
         if (!IsValidEmail(email)) return new LoginRequestResult(false, null, "invalid_email");
         // Demo profiles can't be signed into; only their admin opens them. (Their domain can't get mail anyway.)
         if (email.EndsWith("@" + User.DemoEmailDomain, StringComparison.OrdinalIgnoreCase))
@@ -45,7 +72,15 @@ public class PasswordlessAuthService(
             && existing.ExpiresAtUtc > DateTime.UtcNow
             && DateTime.UtcNow - existing.CreatedAtUtc < ResendThrottle)
         {
+            attempt.Outcome = "TooSoon";
             return new LoginRequestResult(true, existing.Id, null);
+        }
+
+        // Checked before a token exists, so a refused request leaves nothing behind.
+        if (!sendLimiter.TryAcquire(email, attempt.ClientIp))
+        {
+            attempt.Outcome = "RateLimited";
+            return new LoginRequestResult(false, null, "rate_limited");
         }
 
         var (rawToken, tokenHash) = GenerateToken();
@@ -60,12 +95,16 @@ public class PasswordlessAuthService(
         token.Id = await tokenRepo.CreateAsync(token);
 
         var magicLink = $"{baseUrl}/auth/magic?token={rawToken}";
+        attempt.SmtpAccount = emailSender is SmtpEmailSender ? config["Smtp:Username"] : null;
         try
         {
             await emailSender.SendLoginEmailAsync(email, magicLink, code);
+            attempt.Outcome = "Sent";
         }
-        catch
+        catch (Exception ex)
         {
+            attempt.Outcome = "SendFailed";
+            attempt.Error = Describe(ex);
             // The token row still exists and is still valid — if this was actually delivered despite the
             // exception (or the user retries and it works), /auth/verify would still accept the code. We
             // just failed to confirm the send, so report it rather than crashing the whole request.
@@ -156,6 +195,19 @@ public class PasswordlessAuthService(
     }
 
     private static string Normalize(string email) => email.Trim().ToLowerInvariant();
+
+    /// <summary>"Type: message" for the exception and its causes, which is where MailKit puts the server's reply
+    /// (e.g. "535: Invalid Username or Password").</summary>
+    private static string Describe(Exception ex)
+    {
+        var parts = new List<string>();
+        for (var e = ex; e is not null && parts.Count < 4; e = e.InnerException)
+        {
+            var status = e is MailKit.Net.Smtp.SmtpCommandException sce ? $" [{(int)sce.StatusCode} {sce.ErrorCode}]" : "";
+            parts.Add($"{e.GetType().Name}{status}: {e.Message}");
+        }
+        return string.Join(" <- ", parts);
+    }
 
     private static bool IsValidEmail(string email) =>
         !string.IsNullOrWhiteSpace(email) && email.Contains('@') && email.Length <= 256;
