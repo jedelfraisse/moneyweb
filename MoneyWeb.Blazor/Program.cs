@@ -41,6 +41,7 @@ builder.Services.AddHostedService<InterestAccrualBackgroundService>();
 // the email isn't sent and an error is logged. See MoneyWeb.Blazor/Services/Email/.
 builder.Services.AddSingleton<DevMailbox>();
 builder.Services.AddSingleton<EmailDiagnostics>();
+builder.Services.AddSingleton<SignInSendLimiter>();
 if (!builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
 {
     builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
