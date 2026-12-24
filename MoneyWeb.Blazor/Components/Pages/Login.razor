@@ -15,6 +15,7 @@
         {
             <h1 class="h3 mb-3">Sign In</h1>
             <p class="text-muted">Enter your email and we'll send you a one-time code and a sign-in link.</p>
+            <MailPausedNotice CssClass="mb-3" />
             @if (Error is not null)
             {
                 <div class="alert alert-danger">@ErrorMessage(Error)</div>
@@ -107,6 +108,7 @@
         "expired" => "That code or link has expired. Request a new one below.",
         "too_many_attempts" => "Too many incorrect attempts. Request a new code.",
         "send_failed" => "We couldn't confirm the sign-in email was sent. Please try again in a moment.",
+        "paused" => "Sign-in emails are paused for a while after a problem with the mail server. Please try again later.",
         "rate_limited" => "Too many sign-in emails have been requested. Please wait a while and try again.",
         _ => "Something went wrong. Please try again."
     };

@@ -1,3 +1,4 @@
+using Delfraisse.Mail;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -36,20 +37,13 @@ builder.Services.AddScoped<PasswordlessAuthService>();
 builder.Services.AddScoped<LoanInterestService>();
 builder.Services.AddHostedService<InterestAccrualBackgroundService>();
 
-// Email — in Development nothing is sent: the sign-in code and link are shown on the sign-in page (and at
-// /dev/sent-mail), whatever Smtp settings there are. Elsewhere (stage, production) SMTP when configured; without it
-// the email isn't sent and an error is logged. See MoneyWeb.Blazor/Services/Email/.
+// Email: the shared mail package (SharedCode's Delfraisse.Mail), the same rules as every Delfraisse site. The account
+// and its encrypted password are kept in the MailSettings table and edited on Admin → Email (or /email-repair);
+// appsettings' "Smtp" section is only the starting point, copied in once at startup (LegacyMailImport). Development
+// never sends: the sign-in code and link are shown on the sign-in page (DevMailbox) and at /dev/sent-mail.
 builder.Services.AddSingleton<DevMailbox>();
-builder.Services.AddSingleton<EmailDiagnostics>();
-builder.Services.AddSingleton<SignInSendLimiter>();
-if (!builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
-{
-    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
-}
-else
-{
-    builder.Services.AddSingleton<IEmailSender, DevEmailSender>();
-}
+builder.Services.AddDelfraisseMail<MailSettingsStorage>(LegacyMailImport.FromConfig(builder.Configuration));
+builder.Services.AddScoped<IBounceHandler, SignInBounceHandler>();
 
 // Sqids — obfuscates sequential integer IDs in URLs
 builder.Services.AddSingleton(new SqidsEncoder<int>(new SqidsOptions
@@ -97,13 +91,23 @@ var app = builder.Build();
 // Apply any pending FluentMigrator migrations at startup
 app.Services.ApplyMigrations();
 
+// The mail account from appsettings ("Smtp") moves into the shared mail settings once. A failure here only means
+// it's set on Admin → Email instead; it must not stop the site.
+try
+{
+    await using var mailScope = app.Services.CreateAsyncScope();
+    await LegacyMailImport.RunAsync(mailScope.ServiceProvider, app.Logger);
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Couldn't move the mail account from appsettings; set it on Admin → Email.");
+}
+
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
-    if (string.IsNullOrWhiteSpace(app.Configuration["Smtp:Host"]))
-        app.Logger.LogWarning("No Smtp:Host configured outside Development — login emails will only be logged, not sent. Configure Smtp:Host/Port/From before serving real users.");
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();

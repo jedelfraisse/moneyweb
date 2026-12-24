@@ -5,9 +5,10 @@ on:
     branches: [ release ]
   workflow_dispatch:  # allow manual runs from GitHub UI
 
-# The job only reads the repo; deployment uses FTP secrets, not the GitHub token.
+# The job only reads the repo and the private Delfraisse.* packages (SharedCode); deployment uses FTP secrets.
 permissions:
   contents: read
+  packages: read
 
 jobs:
   deploy:
@@ -23,6 +24,9 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
+
+      - name: Log in to the private package feed
+        run: dotnet nuget update source delfraisse --username ${{ github.actor }} --password ${{ secrets.GITHUB_TOKEN }} --store-password-in-clear-text --configfile nuget.config
 
       - name: Restore dependencies
         run: dotnet restore MoneyWeb.Blazor/MoneyWeb.Blazor.csproj

@@ -1,0 +1,18 @@
+@page "/email-repair"
+@rendermode InteractiveServer
+@*  Hidden page (nothing links here). Sign-in needs working email, so this is how the email password gets fixed when it
+    changes, without being signed in. Prove you know the mailbox password: the site logs in to the mail server with it
+    (nothing is sent) and only then saves it, encrypted. 5 wrong tries locks the page until reset in SQL
+    (Mail.RepairFailedAttempts in the MailSettings table). The form is the shared mail package's
+    (Delfraisse.Mail.Admin), the same on every Delfraisse site. *@
+
+<PageTitle>Email repair – MoneyWeb</PageTitle>
+<HeadContent><meta name="robots" content="noindex, nofollow" /></HeadContent>
+
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <h1 class="h3 mb-2">Email repair</h1>
+        <p class="text-muted small">Enter the sending email account and its current password. The site checks it with the mail server and, if it works, saves it so sign-in codes can be sent.</p>
+        <MailRepairForm />
+    </div>
+</div>
