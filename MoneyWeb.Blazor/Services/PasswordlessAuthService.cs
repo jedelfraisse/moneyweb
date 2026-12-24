@@ -87,6 +87,8 @@ public class PasswordlessAuthService(
             HtmlBody = BuildHtml(magicLink, code),
             Purpose = MailPurpose.SignInCode,
             ClientIp = attempt.ClientIp,
+            // An admin's own code goes even while sending is paused, so they can sign in and fix it.
+            IgnorePause = (await userRepo.GetByEmailAsync(email))?.IsAdmin == true,
         });
         attempt.SmtpAccount = sent.SmtpAccount;
         attempt.MessageId = sent.MessageId?.Trim('<', '>', ' ');
