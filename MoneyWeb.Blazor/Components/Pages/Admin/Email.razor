@@ -1,0 +1,37 @@
+@page "/admin/email"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using MoneyWeb.Blazor.Services
+@inject CurrentUserService CurrentUserSvc
+@* Questions this page answers:
+   - Is the site's email working (paused? bounces?), and when did the bounce check last run?
+   - How do I change the mail account, its password or the sending limits, or send a test?
+   The editor is the shared mail package's (Delfraisse.Mail.Admin's MailAccountEditor), the same on every
+   Delfraisse site. Admins only. *@
+
+<PageTitle>Email – Admin – MoneyWeb</PageTitle>
+
+@if (_admin is null)
+{
+    <p>Loading&hellip;</p>
+}
+else if (!_admin.IsAdmin)
+{
+    <div class="alert alert-danger">You don't have access to this page.</div>
+}
+else
+{
+    <h1>Email</h1>
+    <p class="text-muted">How MoneyWeb sends sign-in codes. Changes take effect at once, no restart.</p>
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <MailAccountEditor TestSubject="MoneyWeb: test email" />
+        </div>
+    </div>
+}
+
+@code {
+    private User? _admin;
+
+    protected override async Task OnInitializedAsync() => _admin = await CurrentUserSvc.GetSignedInUserAsync();
+}

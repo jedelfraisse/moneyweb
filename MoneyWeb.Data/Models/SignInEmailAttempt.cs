@@ -13,11 +13,17 @@ public class SignInEmailAttempt
     public string? ClientIp { get; set; }
     public string? UserAgent { get; set; }
     public string? Host { get; set; }
-    /// <summary>Sent, SendFailed, TooSoon, RateLimited, InvalidEmail.</summary>
+    /// <summary>Sent, NotSentInDevelopment, SendFailed, NotSetUp, Paused, TooSoon, RateLimited, InvalidEmail.</summary>
     public string Outcome { get; set; } = string.Empty;
     /// <summary>The mailbox that logged in to send, when a send was tried.</summary>
     public string? SmtpAccount { get; set; }
     /// <summary>The mail server's reply or other failure, exception types included.</summary>
     public string? Error { get; set; }
     public int? DurationMs { get; set; }
+    /// <summary>The sent email's Message-Id (no angle brackets), which a bounce names.</summary>
+    public string? MessageId { get; set; }
+    /// <summary>When the bounce check found it bounced.</summary>
+    public DateTime? BouncedAtUtc { get; set; }
+    /// <summary>What the bounce said, e.g. "550 5.7.1 Sender blocked".</summary>
+    public string? BounceReason { get; set; }
 }

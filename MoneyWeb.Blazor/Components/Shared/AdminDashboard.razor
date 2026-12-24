@@ -1,6 +1,4 @@
-@using MoneyWeb.Blazor.Services.Email
 @inject IUserRepository UserRepo
-@inject EmailDiagnostics EmailDiag
 @inject LiveSessions Live
 
 @* The home page for an admin account (issue #100): site-support things only, no personal finances. Admin
@@ -143,26 +141,12 @@
     </div>
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header fw-semibold">✉️ Sign-in email</div>
+            <div class="card-header fw-semibold d-flex justify-content-between">
+                <span>✉️ Sign-in email</span>
+                <a class="small" href="/admin/email">Settings</a>
+            </div>
             <div class="card-body small">
-                @if (_lastEmail is null)
-                {
-                    <p class="text-muted mb-0">No sign-in codes sent since the site last started.</p>
-                }
-                else if (_lastEmail.Success)
-                {
-                    <p class="mb-1"><span class="badge text-bg-success">Working</span> Last code sent @Ago(_lastEmail.AtUtc) in @_lastEmail.ElapsedMs ms.</p>
-                    <p class="text-muted mb-0">Through @_lastEmail.Host:@_lastEmail.Port.</p>
-                }
-                else
-                {
-                    <p class="mb-1"><span class="badge text-bg-danger">Failed</span> Last send @Ago(_lastEmail.AtUtc), after @_lastEmail.ElapsedMs ms.</p>
-                    <p class="text-muted mb-1">Through @_lastEmail.Host:@_lastEmail.Port.</p>
-                    @if (!string.IsNullOrWhiteSpace(_lastEmail.Error))
-                    {
-                        <pre class="small bg-body-tertiary p-2 rounded mb-0 text-wrap">@_lastEmail.Error</pre>
-                    }
-                }
+                <MailStatusPanel />
             </div>
         </div>
     </div>
@@ -204,7 +188,6 @@
     private int _activeThisWeek;
     private int _newThisMonth;
     private int _onlineNow;
-    private EmailSendAttempt? _lastEmail;
 
     protected override async Task OnInitializedAsync()
     {
@@ -218,7 +201,6 @@
         _recentLogins = users.Where(u => u.LastLoginAtUtc.HasValue)
             .OrderByDescending(u => u.LastLoginAtUtc).Take(6).ToList();
         _demos = (await UserRepo.GetDemosAsync(Admin.Id)).ToList();
-        _lastEmail = EmailDiag.GetLatest();
         _onlineNow = Live.Snapshot().Count(v => v.IsOnline && !v.IsBot);
     }
 

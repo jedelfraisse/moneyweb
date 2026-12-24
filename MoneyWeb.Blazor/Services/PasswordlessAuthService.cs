@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Delfraisse.Mail;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using MoneyWeb.Blazor.Services.Email;
 using MoneyWeb.Data.Models;
@@ -22,10 +23,9 @@ public class PasswordlessAuthService(
     IUserRepository userRepo,
     IUserGroupRepository userGroupRepo,
     ISharingContactRepository contactRepo,
-    IEmailSender emailSender,
-    SignInSendLimiter sendLimiter,
+    MailService mail,
+    DevMailbox devMailbox,
     ISignInEmailAttemptRepository attemptLog,
-    IConfiguration config,
     ILogger<PasswordlessAuthService> logger)
 {
     private const int MaxAttempts = 5;
@@ -76,15 +76,43 @@ public class PasswordlessAuthService(
             return new LoginRequestResult(true, existing.Id, null);
         }
 
-        // Checked before a token exists, so a refused request leaves nothing behind.
-        if (!sendLimiter.TryAcquire(email, attempt.ClientIp))
-        {
-            attempt.Outcome = "RateLimited";
-            return new LoginRequestResult(false, null, "rate_limited");
-        }
-
+        // The shared mail package (SharedCode's Delfraisse.Mail) applies the same rules as every other site: the send
+        // limits, the pause after a hard failure, never sending in Development, always logging in first. The token
+        // row is only made once the email went (or might have), so a refused request leaves nothing behind.
         var (rawToken, tokenHash) = GenerateToken();
         var (code, codeHash) = GenerateCode();
+        var magicLink = $"{baseUrl}/auth/magic?token={rawToken}";
+        var sent = await mail.SendAsync(new MailRequest(email, "Your MoneyWeb sign-in code", BuildText(magicLink, code))
+        {
+            HtmlBody = BuildHtml(magicLink, code),
+            Purpose = MailPurpose.SignInCode,
+            ClientIp = attempt.ClientIp,
+        });
+        attempt.SmtpAccount = sent.SmtpAccount;
+        attempt.MessageId = sent.MessageId?.Trim('<', '>', ' ');
+        attempt.Error = sent.Error;
+
+        switch (sent.Outcome)
+        {
+            case MailSendOutcome.Sent:
+            case MailSendOutcome.NotSentInDevelopment:
+            case MailSendOutcome.Failed:
+                break;
+            case MailSendOutcome.InvalidAddress:
+                attempt.Outcome = "InvalidEmail";
+                return new LoginRequestResult(false, null, "invalid_email");
+            case MailSendOutcome.TooSoon:
+            case MailSendOutcome.RateLimited:
+                attempt.Outcome = sent.Outcome.ToString();
+                return new LoginRequestResult(false, null, "rate_limited");
+            case MailSendOutcome.Paused:
+                attempt.Outcome = "Paused";
+                return new LoginRequestResult(false, null, "paused");
+            default:
+                attempt.Outcome = sent.Outcome.ToString();   // NotSetUp
+                return new LoginRequestResult(false, null, "send_failed");
+        }
+
         var token = new LoginToken
         {
             Email = email,
@@ -94,25 +122,34 @@ public class PasswordlessAuthService(
         };
         token.Id = await tokenRepo.CreateAsync(token);
 
-        var magicLink = $"{baseUrl}/auth/magic?token={rawToken}";
-        attempt.SmtpAccount = emailSender is SmtpEmailSender ? config["Smtp:Username"] : null;
-        try
+        if (sent.Outcome == MailSendOutcome.Failed)
         {
-            await emailSender.SendLoginEmailAsync(email, magicLink, code);
-            attempt.Outcome = "Sent";
-        }
-        catch (Exception ex)
-        {
+            // The token still works: if it was delivered despite the error, the code is accepted. We just couldn't
+            // confirm the send, so say so.
             attempt.Outcome = "SendFailed";
-            attempt.Error = Describe(ex);
-            // The token row still exists and is still valid — if this was actually delivered despite the
-            // exception (or the user retries and it works), /auth/verify would still accept the code. We
-            // just failed to confirm the send, so report it rather than crashing the whole request.
             return new LoginRequestResult(false, null, "send_failed");
         }
 
+        if (sent.Outcome == MailSendOutcome.NotSentInDevelopment)
+            devMailbox.Add(new DevSentEmail(email, magicLink, code, DateTime.UtcNow));
+        attempt.Outcome = sent.Outcome.ToString();
         return new LoginRequestResult(true, token.Id, null);
     }
+
+    private static string BuildText(string magicLinkUrl, string code) => $"""
+        Your MoneyWeb sign-in code is: {code}
+
+        Or open this link to sign in: {magicLinkUrl}
+
+        This code and link expire in 15 minutes. If you didn't request this, you can ignore this email.
+        """;
+
+    private static string BuildHtml(string magicLinkUrl, string code) => $"""
+        <p>Your MoneyWeb sign-in code is:</p>
+        <p style="font-size:1.5em; font-weight:bold; letter-spacing:0.1em">{code}</p>
+        <p>Or click to sign in instantly: <a href="{magicLinkUrl}">{magicLinkUrl}</a></p>
+        <p style="color:#666; font-size:0.9em">This code and link expire in 15 minutes. If you didn't request this, you can ignore this email.</p>
+        """;
 
     public async Task<VerifyResult> VerifyCodeAsync(int tokenId, string submittedCode)
     {
@@ -195,19 +232,6 @@ public class PasswordlessAuthService(
     }
 
     private static string Normalize(string email) => email.Trim().ToLowerInvariant();
-
-    /// <summary>"Type: message" for the exception and its causes, which is where MailKit puts the server's reply
-    /// (e.g. "535: Invalid Username or Password").</summary>
-    private static string Describe(Exception ex)
-    {
-        var parts = new List<string>();
-        for (var e = ex; e is not null && parts.Count < 4; e = e.InnerException)
-        {
-            var status = e is MailKit.Net.Smtp.SmtpCommandException sce ? $" [{(int)sce.StatusCode} {sce.ErrorCode}]" : "";
-            parts.Add($"{e.GetType().Name}{status}: {e.Message}");
-        }
-        return string.Join(" <- ", parts);
-    }
 
     private static bool IsValidEmail(string email) =>
         !string.IsNullOrWhiteSpace(email) && email.Contains('@') && email.Length <= 256;

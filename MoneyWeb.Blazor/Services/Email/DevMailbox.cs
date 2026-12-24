@@ -4,7 +4,8 @@ namespace MoneyWeb.Blazor.Services.Email;
 
 public record DevSentEmail(string ToEmail, string MagicLinkUrl, string Code, DateTime SentAtUtc);
 
-/// <summary>In-memory, capped record of emails "sent" by <see cref="DevEmailSender"/>. Dev-only.</summary>
+/// <summary>In-memory, capped record of sign-in emails Development didn't send (the shared mail package never sends
+/// there), with the link and code, for the sign-in page and /dev/sent-mail. Dev-only.</summary>
 public class DevMailbox
 {
     private const int MaxItems = 20;

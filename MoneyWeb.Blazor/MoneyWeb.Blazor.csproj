@@ -11,7 +11,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="MailKit" Version="4.18.2" />
+    <!-- SharedCode: the shared sign-in mail (MailKit comes with it). Pinned; bump by hand. -->
+    <PackageReference Include="Delfraisse.Mail" Version="0.1.2" />
+    <PackageReference Include="Delfraisse.Mail.Admin" Version="0.1.2" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Sqids" Version="3.2.1" />
   </ItemGroup>
