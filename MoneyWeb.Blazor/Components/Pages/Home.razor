@@ -149,15 +149,56 @@ else if (_currentUser is null)
 }
 else if (!_currentUser.IsApproved)
 {
-    @* Signed in but awaiting approval *@
+    @* Signed in but not approved: waiting, or declined. Point them to the profile (name, postal code, optional note). *@
+    var nameMissing = string.IsNullOrWhiteSpace(_currentUser.DisplayName)
+        || string.Equals(_currentUser.DisplayName, _currentUser.Email, StringComparison.OrdinalIgnoreCase);
+    var postalMissing = string.IsNullOrWhiteSpace(_currentUser.PostalCode);
+    var noteMissing = string.IsNullOrWhiteSpace(_currentUser.RequestReason);
     <h1 class="h3">Welcome to MoneyWeb</h1>
-    <div class="alert alert-info">
-        <strong>Access pending.</strong> Your account has been created and is awaiting administrator approval.
-        You'll have full access once approved.
-        <br /><br />
-        <a href="/account" class="btn btn-sm btn-outline-secondary me-2">View account status</a>
-        <a href="/auth/logout" class="btn btn-sm btn-outline-secondary">Sign out</a>
-    </div>
+    @if (_currentUser.IsDeclined)
+    {
+        <div class="alert alert-warning">
+            <strong>Your access request wasn't approved.</strong>
+            <p class="mb-2 mt-2">
+                You can ask again from your profile. Tell us how you plan to use MoneyWeb and how you heard about us.
+            </p>
+            <a href="/account" class="btn btn-sm btn-primary me-2">Go to your profile</a>
+            <a href="/auth/logout" class="btn btn-sm btn-outline-secondary">Sign out</a>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-info">
+            <strong>Thanks for signing up!</strong> Your account is waiting for approval.
+            @if (nameMissing || postalMissing)
+            {
+                <p class="mb-2 mt-2">
+                    While you wait, please finish your profile. Add your
+                    @(nameMissing && postalMissing ? "name and postal code" : nameMissing ? "name" : "postal code").
+                    @if (noteMissing)
+                    {
+                        <text>You can also leave a short note about how you plan to use MoneyWeb and how you heard about us.
+                        The note is optional, but it helps us approve you sooner.</text>
+                    }
+                </p>
+                <a href="/account" class="btn btn-sm btn-primary me-2">Complete your profile</a>
+            }
+            else if (noteMissing)
+            {
+                <p class="mb-2 mt-2">
+                    Thanks for adding your name and postal code. If you like, leave a short note about how you plan to use
+                    MoneyWeb and how you heard about us. It's optional, but it helps us approve you sooner.
+                </p>
+                <a href="/account" class="btn btn-sm btn-primary me-2">Add a note</a>
+            }
+            else
+            {
+                <p class="mb-2 mt-2">Your profile is complete. Everything unlocks once an administrator approves your account. Check back here soon.</p>
+                <a href="/account" class="btn btn-sm btn-outline-secondary me-2">View your profile</a>
+            }
+            <a href="/auth/logout" class="btn btn-sm btn-outline-secondary">Sign out</a>
+        </div>
+    }
     <AboutMoneyWeb Class="mb-2" />
     @landing
 }

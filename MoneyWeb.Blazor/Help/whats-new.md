@@ -83,6 +83,10 @@ These are on the list. Plans can change, and there are no dates yet.
 
 ### December 2026
 
+- **A note to us, and invitations.** Your **[Account](/account)** page has a new, optional **Note to us**: how you plan
+  to use MoneyWeb and how you heard about us. While your account waits for approval, the home page shows what's left
+  to fill in on your profile (name, postal code, the note). An administrator can now invite you by email, and can let
+  you know by email when your account is approved.
 - **Transfers between your accounts.** **Add transaction** on an account now has **⇄ Transfer**: pick the from and to
   accounts, the day it's taken out and the day it should land (a transfer can take a few business days). Both sides
   stay pending until they happen. **📤 Sent** marks both on their way, **📅** changes either date, and **Skip** removes

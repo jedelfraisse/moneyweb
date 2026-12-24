@@ -21,8 +21,7 @@ public record VerifyResult(bool Success, User? User, string? ErrorCode);
 public class PasswordlessAuthService(
     ILoginTokenRepository tokenRepo,
     IUserRepository userRepo,
-    IUserGroupRepository userGroupRepo,
-    ISharingContactRepository contactRepo,
+    NewUserProvisioner provisioner,
     MailService mail,
     DevMailbox devMailbox,
     ISignInEmailAttemptRepository attemptLog,
@@ -210,22 +209,8 @@ public class PasswordlessAuthService(
     private async Task<User> ResolveOrCreateUserAsync(string email, string loginMethod)
     {
         var user = await userRepo.GetByEmailAsync(email);
-        if (user is null)
-        {
-            user = new User
-            {
-                Email = email,
-                DisplayName = email,
-                IsApproved = false,
-                IsAdmin = false,
-            };
-            user.Id = await userRepo.CreateAsync(user);
-            // Auto-join any pending group invites and link sharing contacts for this email —
-            // same provisioning steps CurrentUserService used to run on first CIAM login.
-            await userGroupRepo.CheckAndJoinPendingInvitesAsync(user.Id, email);
-            await contactRepo.LinkUserAsync(email, user.Id);
-            user = await userRepo.GetByIdAsync(user.Id) ?? user;
-        }
+        // First sign-in: make the account (pending approval), with the same set-up as an admin's invite.
+        user ??= await provisioner.CreateAsync(email);
 
         user.LastLoginAtUtc = DateTime.UtcNow;
         user.LastLoginClaimsJson = $$"""{"loginMethod":"{{loginMethod}}"}""";
