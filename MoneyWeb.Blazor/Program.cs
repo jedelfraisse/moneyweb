@@ -34,6 +34,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentUserService>();
 builder.Services.AddScoped<PasswordlessAuthService>();
+builder.Services.AddScoped<ApprovalEmailService>();
+builder.Services.AddScoped<NewUserProvisioner>();
+builder.Services.AddScoped<InviteService>();
 builder.Services.AddScoped<LoanInterestService>();
 builder.Services.AddHostedService<InterestAccrualBackgroundService>();
 

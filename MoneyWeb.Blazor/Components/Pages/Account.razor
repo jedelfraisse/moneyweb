@@ -103,12 +103,38 @@ else
                             {
                                 <span class="badge bg-warning text-dark">Pending</span>
                                 <span class="text-muted small ms-2">Awaiting approval — features will unlock once approved</span>
-                                @if (!string.IsNullOrWhiteSpace(_user.RequestReason))
-                                {
-                                    <div class="text-muted small fst-italic mt-1">Your note: @_user.RequestReason</div>
-                                }
                             }
                         </dd>
+                        @if (!_user.IsAdmin)
+                        {
+                            <dt class="col-sm-4">Note to us</dt>
+                            <dd class="col-sm-8">
+                                @if (_editingNote)
+                                {
+                                    <label class="form-label small" for="profileNote">
+                                        How do you plan to use MoneyWeb, and how did you hear about us?
+                                    </label>
+                                    <textarea id="profileNote" class="form-control form-control-sm mb-2" rows="3" maxlength="500"
+                                              placeholder="For example: I want to plan my paychecks around bills. A friend told me about it."
+                                              @bind="_noteInput"></textarea>
+                                    <button class="btn btn-sm btn-primary me-1" @onclick="SaveNote">Save</button>
+                                    <button class="btn btn-sm btn-secondary" @onclick="() => _editingNote = false">Cancel</button>
+                                }
+                                else
+                                {
+                                    @if (!string.IsNullOrWhiteSpace(_user.RequestReason))
+                                    {
+                                        <span class="fst-italic">@_user.RequestReason</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Not set</span>
+                                    }
+                                    <button class="btn btn-link btn-sm p-0 ms-2" @onclick="StartEditNote">edit</button>
+                                }
+                                <div class="text-muted small mt-1">Optional — how you plan to use MoneyWeb and how you heard about us. Only site admins see it.</div>
+                            </dd>
+                        }
                     </dl>
                 </div>
             </div>
@@ -227,6 +253,8 @@ else
     private string _postalInput = string.Empty;
     private bool _requestingAgain;
     private string _requestReasonInput = string.Empty;
+    private bool _editingNote;
+    private string _noteInput = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -251,6 +279,21 @@ else
         _user.PostalCode = _postalInput.Trim();
         await UserRepo.UpdateAsync(_user);
         _editingPostal = false;
+    }
+
+    private void StartEditNote()
+    {
+        _noteInput = _user?.RequestReason ?? string.Empty;
+        _editingNote = true;
+    }
+
+    private async Task SaveNote()
+    {
+        if (_user is null) return;
+        var note = _noteInput.Trim();
+        _user.RequestReason = note.Length > 500 ? note[..500] : note;
+        await UserRepo.UpdateAsync(_user);
+        _editingNote = false;
     }
 
     private async Task SubmitAccessRequest()

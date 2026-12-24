@@ -7,6 +7,8 @@
 @inject CurrentUserService CurrentUserSvc
 @inject IUserRepository UserRepo
 @inject NavigationManager Navigation
+@inject MoneyWeb.Blazor.Services.Email.ApprovalEmailService ApprovalEmail
+@inject MoneyWeb.Blazor.Services.Email.InviteService Invites
 
 <PageTitle>User Management</PageTitle>
 
@@ -30,6 +32,7 @@ else
                 <button class="btn @(_filter == "declined" ? "btn-danger"            : "btn-outline-danger")"    @onclick='() => _filter = "declined"'>Declined <span class="badge bg-secondary ms-1">@_users.Count(u => u.IsDeclined)</span></button>
                 <button class="btn @(_filter == "admin"    ? "btn-primary"           : "btn-outline-primary")"   @onclick='() => _filter = "admin"'>Admin <span class="badge bg-secondary ms-1">@_users.Count(u => u.IsAdmin)</span></button>
             </div>
+            <button class="btn btn-sm btn-primary" @onclick="StartInvite"><i class="bi bi-envelope-plus me-1"></i>Invite</button>
             <a href="admin/stats" class="btn btn-sm btn-outline-secondary">📊 Stats</a>
             <a href="admin/maintenance" class="btn btn-sm btn-outline-secondary">🧹 Maintenance</a>
         </div>
@@ -37,9 +40,9 @@ else
 
     @if (!string.IsNullOrEmpty(_message))
     {
-        <div class="alert alert-success alert-dismissible">
+        <div class="alert @(_messageIsWarning ? "alert-warning" : "alert-success") alert-dismissible">
             @_message
-            <button type="button" class="btn-close" @onclick="() => _message = null"></button>
+            <button type="button" class="btn-close" @onclick="() => { _message = null; _messageIsWarning = false; }"></button>
         </div>
     }
 
@@ -83,6 +86,11 @@ else
                         <td class="small">@user.CreatedAt.ToString("MMM d, yyyy")</td>
                         <td class="small">@(user.LastLoginAtUtc?.ToLocalTime().ToString("MMM d, yyyy h:mm tt") ?? "—")</td>
                         <td>
+                            @* Invited: an admin made the account and they haven't signed in yet (a sign-up's account is made at its first sign-in). *@
+                            @if (user.LastLoginAtUtc is null && !user.IsDemo)
+                            {
+                                <span class="badge bg-info text-dark me-1" title="Invited by an admin; hasn't signed in yet">Invited</span>
+                            }
                             @if (user.IsApproved)
                             {
                                 <span class="badge bg-success">Approved</span>
@@ -113,7 +121,7 @@ else
                             {
                                 @if (!user.IsApproved)
                                 {
-                                    <button class="btn btn-sm btn-success me-1" @onclick="() => ApproveUser(user)" title="Approve">
+                                    <button class="btn btn-sm btn-success me-1" @onclick="() => StartApprove(user)" title="Approve">
                                         ✅ Approve
                                     </button>
                                 }
@@ -152,6 +160,101 @@ else
                 }
             </tbody>
         </table>
+    </div>
+}
+
+@* ── Approve modal: optionally email them that they're approved ── *@
+@if (_userToApprove is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background:rgba(0,0,0,.5)">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Approve @_userToApprove.DisplayName</h5>
+                    <button type="button" class="btn-close" @onclick="() => _userToApprove = null" disabled="@_approving"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="sendApprovalEmail" @bind="_sendApprovalEmail" />
+                        <label class="form-check-label" for="sendApprovalEmail">
+                            Email them that they're approved (to <strong>@_userToApprove.Email</strong>)
+                        </label>
+                    </div>
+                    @if (_sendApprovalEmail)
+                    {
+                        <label class="form-label small fw-semibold" for="approvalSubject">Subject</label>
+                        <input id="approvalSubject" class="form-control form-control-sm mb-2" @bind="_approvalSubject" />
+                        <label class="form-label small fw-semibold" for="approvalText">Message</label>
+                        <textarea id="approvalText" class="form-control form-control-sm" rows="12" @bind="_approvalText"></textarea>
+                        <div class="form-text">Edit it as you like. It's sent from the site's mail account (Admin → Email).</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="() => _userToApprove = null" disabled="@_approving">Cancel</button>
+                    <button class="btn btn-success" @onclick="ApproveUser"
+                            disabled="@(_approving || (_sendApprovalEmail && (string.IsNullOrWhiteSpace(_approvalSubject) || string.IsNullOrWhiteSpace(_approvalText))))">
+                        @(_approving ? "Approving…" : _sendApprovalEmail ? "Approve and send email" : "Approve")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ── Invite modal: make the account (optionally approved) and email them ── *@
+@if (_inviting)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background:rgba(0,0,0,.5)">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Invite someone</h5>
+                    <button type="button" class="btn-close" @onclick="() => _inviting = false" disabled="@_inviteBusy"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="inviteEmail">Email</label>
+                            <input id="inviteEmail" type="email" class="form-control form-control-sm" @bind="_inviteEmail" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold" for="inviteName">Name</label>
+                            <input id="inviteName" class="form-control form-control-sm" @bind="_inviteName" @bind:after="RefreshInviteText" />
+                        </div>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="invitePreapprove" @bind="_invitePreapprove" @bind:after="RefreshInviteText" />
+                        <label class="form-check-label" for="invitePreapprove">Approve the account now</label>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="inviteSendEmail" @bind="_inviteSendEmail" />
+                        <label class="form-check-label" for="inviteSendEmail">Email them that they're invited</label>
+                    </div>
+                    @if (_inviteSendEmail)
+                    {
+                        <label class="form-label small fw-semibold" for="inviteSubject">Subject</label>
+                        <input id="inviteSubject" class="form-control form-control-sm mb-2" @bind="_inviteSubject" />
+                        <label class="form-label small fw-semibold" for="inviteText">Message</label>
+                        <textarea id="inviteText" class="form-control form-control-sm" rows="12" @bind="_inviteText" @bind:after="() => _inviteTextEdited = true"></textarea>
+                        <div class="form-text">
+                            Edit it as you like. Until you do, it follows the name and approval above.
+                            It's sent from the site's mail account (Admin → Email).
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(_inviteError))
+                    {
+                        <div class="alert alert-danger small mt-3 mb-0">@_inviteError</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="() => _inviting = false" disabled="@_inviteBusy">Cancel</button>
+                    <button class="btn btn-primary" @onclick="SendInvite"
+                            disabled="@(_inviteBusy || string.IsNullOrWhiteSpace(_inviteEmail) || (_inviteSendEmail && (string.IsNullOrWhiteSpace(_inviteSubject) || string.IsNullOrWhiteSpace(_inviteText))))">
+                        @(_inviteBusy ? "Inviting…" : _inviteSendEmail ? "Create account and send invite" : "Create account")
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 }
 
@@ -206,6 +309,22 @@ else
     private User? _currentUser;
     private List<User> _users = [];
     private string? _message;
+    private bool _messageIsWarning;
+    private User? _userToApprove;
+    private bool _sendApprovalEmail = true;
+    private string _approvalSubject = string.Empty;
+    private string _approvalText = string.Empty;
+    private bool _approving;
+    private bool _inviting;
+    private bool _inviteBusy;
+    private string _inviteEmail = string.Empty;
+    private string _inviteName = string.Empty;
+    private bool _invitePreapprove = true;
+    private bool _inviteSendEmail = true;
+    private string _inviteSubject = string.Empty;
+    private string _inviteText = string.Empty;
+    private bool _inviteTextEdited;
+    private string? _inviteError;
     private User? _userToDelete;
     private User? _userToDecline;
     private string _declineReasonInput = string.Empty;
@@ -233,13 +352,90 @@ else
             _users = (await UserRepo.GetAllAsync()).ToList();
     }
 
-    private async Task ApproveUser(User user)
+    private void StartApprove(User user)
     {
-        user.IsApproved = true;
-        user.IsDeclined = false;
-        user.DeclineReason = string.Empty;
-        await UserRepo.UpdateAsync(user);
-        _message = $"{user.DisplayName} has been approved.";
+        _userToApprove = user;
+        _sendApprovalEmail = true;
+        _approvalSubject = MoneyWeb.Blazor.Services.Email.ApprovalEmailService.DefaultSubject;
+        _approvalText = MoneyWeb.Blazor.Services.Email.ApprovalEmailService.BuildDefaultText(user, SiteUrl);
+    }
+
+    // Approves first; the email is extra. If it doesn't go, they're still approved and the message says why.
+    private async Task ApproveUser()
+    {
+        if (_userToApprove is not { } user || _approving) return;
+        _approving = true;
+        try
+        {
+            user.IsApproved = true;
+            user.IsDeclined = false;
+            user.DeclineReason = string.Empty;
+            await UserRepo.UpdateAsync(user);
+            _message = $"{user.DisplayName} has been approved.";
+            _messageIsWarning = false;
+
+            if (_sendApprovalEmail)
+            {
+                var result = await ApprovalEmail.SendAsync(user, _approvalSubject, _approvalText);
+                _message += " " + MoneyWeb.Blazor.Services.Email.ApprovalEmailService.Describe(result);
+                _messageIsWarning = MoneyWeb.Blazor.Services.Email.ApprovalEmailService.IsProblem(result);
+            }
+            _userToApprove = null;
+        }
+        finally
+        {
+            _approving = false;
+        }
+    }
+
+    private string SiteUrl => Navigation.BaseUri.TrimEnd('/');
+
+    private void StartInvite()
+    {
+        _inviting = true;
+        _inviteEmail = _inviteName = string.Empty;
+        _invitePreapprove = true;
+        _inviteSendEmail = true;
+        _inviteSubject = MoneyWeb.Blazor.Services.Email.InviteService.DefaultSubject;
+        _inviteTextEdited = false;
+        _inviteError = null;
+        RefreshInviteText();
+    }
+
+    // The message follows the name and approval choice until the admin edits it themselves.
+    private void RefreshInviteText()
+    {
+        if (!_inviteTextEdited)
+            _inviteText = MoneyWeb.Blazor.Services.Email.InviteService.BuildDefaultText(_inviteName, _invitePreapprove, SiteUrl);
+    }
+
+    private async Task SendInvite()
+    {
+        if (_inviteBusy) return;
+        _inviteBusy = true;
+        _inviteError = null;
+        try
+        {
+            var result = await Invites.InviteAsync(_inviteEmail, _inviteName, _invitePreapprove, _inviteSendEmail, _inviteSubject, _inviteText);
+            if (result.User is not { } user)
+            {
+                _inviteError = result.Error;
+                return;
+            }
+            _users = (await UserRepo.GetAllAsync()).ToList();
+            _message = $"{user.DisplayName} ({user.Email}) has been invited{(_invitePreapprove ? " and approved" : "")}.";
+            _messageIsWarning = false;
+            if (result.Mail is { } mail)
+            {
+                _message += " " + MoneyWeb.Blazor.Services.Email.ApprovalEmailService.Describe(mail, "invite");
+                _messageIsWarning = MoneyWeb.Blazor.Services.Email.ApprovalEmailService.IsProblem(mail);
+            }
+            _inviting = false;
+        }
+        finally
+        {
+            _inviteBusy = false;
+        }
     }
 
     private void StartDecline(User user)
